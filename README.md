@@ -16,8 +16,11 @@ the game is closed.
 - 12 artifacts with permanent bonuses, 8 stranded miners to rescue, 4 outposts to restore
 - Rigs earn money offline (with upgrades for how long and how much)
 - Upgrades, items, critters, heat, lava, gas pockets, ore rushes, daily bonuses
-- Sell the company for shares (prestige), board perks, 32 achievements, 13 paint jobs
-- Keyboard, mouse, controller and touch controls; auto-updates on Windows/Linux
+- 4 boss fights in hidden lairs, with torpedoes you can upgrade
+- 8 pets (eggs + boss pets) that follow you, zap critters, give bonuses and level up to 10
+- Sell the company for shares (prestige), board perks, 37 achievements, 15 paint jobs
+- Keyboard, mouse, controller and touch controls; Mobile mode (big buttons/menus, zoomed camera)
+- Auto-updates on Windows/Linux
 
 Everything (art, sound and music) is generated in code. Made with Godot 4.7.
 

@@ -46,6 +46,10 @@ func _ready() -> void:
 	await test_save_load()
 	test_menus()
 	await test_depths()
+	test_lairs_gen()
+	test_bosses_pets()
+	await test_pet_save()
+	test_mobile()
 	await test_prestige()
 	test_misc()
 	G.delete_test_save()
@@ -365,6 +369,211 @@ func test_depths() -> void:
 	G.ui.popups.clear()
 
 
+func test_lairs_gen() -> void:
+	var w = G.world
+	var keep_seed := G.seed_num
+	var keep_tiles: PackedByteArray = w.tiles.duplicate()
+	var keep_seen: PackedByteArray = w.seen.duplicate()
+	var bad := 0
+	for k in 12:
+		w.generate(5000 + k * 7919)
+		if w.lairs.size() != 4 or w.artifacts.size() + G.artifacts.size() < 12:
+			bad += 1
+			continue
+		for l in w.lairs:
+			var r: Rect2 = w.lair_rect(int(l.i))
+			if w.get_t(int(l.cx), int(l.cy)) != G.AIR or w.get_t(int(l.cx), int(l.cy) + 5) != G.BRICK:
+				bad += 1
+			for p in w.artifacts:
+				if r.has_point(Vector2(p.x * 16 + 8, p.y * 16 + 8)):
+					bad += 1
+					print("    artifact %s inside lair %d (seed %d)" % [p, int(l.i), 5000 + k * 7919])
+			for o in w.outposts:
+				if r.intersects(Rect2(int(o.x0) * 16, (int(o.y) - 4) * 16, 15 * 16, 5 * 16)):
+					bad += 1
+					print("    outpost overlaps lair %d (seed %d)" % [int(l.i), 5000 + k * 7919])
+			for m in w.miners:
+				if r.has_point(Vector2(m.x * 16 + 8, m.y * 16 + 8)):
+					bad += 1
+					print("    miner inside lair %d (seed %d)" % [int(l.i), 5000 + k * 7919])
+	ok(bad == 0, "boss lairs: 4 per world, clear of artifacts/outposts/miners over 12 seeds (%d problems)" % bad)
+	# older saves (no lairs yet) get their lairs dug in on load
+	G.seed_num = 4242
+	w.generate(G.seed_num)
+	var l0: Dictionary = w.lairs[0]
+	w.set_t(int(l0.cx), int(l0.cy), G.DIRT)
+	var d: Dictionary = w.save_data()
+	d.erase("lairs")
+	ok(w.load_data(d) and w.get_t(int(l0.cx), int(l0.cy)) == G.AIR, "old worlds get boss lairs when loaded")
+	d = w.save_data()
+	w.set_t(int(l0.cx), int(l0.cy), G.DIRT)
+	d = w.save_data()
+	ok(w.load_data(d) and w.get_t(int(l0.cx), int(l0.cy)) == G.DIRT, "new saves keep their own tiles")
+	# put the test world back
+	G.seed_num = keep_seed
+	w.generate(G.seed_num)
+	w.tiles = keep_tiles
+	w.seen = keep_seen
+
+
+func test_bosses_pets() -> void:
+	var pl = G.play
+	var w = G.world
+	var f = main.fight
+	G.money = 1e12
+	G.hp = G.max_hp()
+	G.fuel = G.max_fuel()
+	G.ui.popups.clear()
+	# torpedoes kill critters
+	var x := 60
+	var y := 100
+	for yy in range(y - 3, y + 1):
+		for xx in range(x - 3, x + 12):
+			w.set_t(xx, yy, G.AIR)
+		w.set_t(x, y + 1, G.DIRT)
+	for xx in range(x - 3, x + 12):
+		w.set_t(xx, y + 1, G.DIRT)
+	pl.teleport(Vector2(x * 16 + 8, (y + 1) * 16 - 6.51))
+	pl.facing = 1
+	pl.critters.clear()
+	pl.spawn_critter("crab", Vector2((x + 6) * 16 + 8, y * 16 + 10))
+	var crit := G.stat("critters")
+	var m0 := G.money
+	sim(1.5, {"fire": true})
+	ok(G.stat("critters") > crit and G.money > m0, "torpedoes kill critters for loot")
+	ok(G.torpedo_dmg() > 3.0, "torpedo upgrade raises damage (%.1f)" % G.torpedo_dmg())
+	# every boss: wake it, fight a bit, then beat it
+	for i in G.BOSSES.size():
+		var l: Dictionary = w.lairs[i]
+		pl.teleport(Vector2(int(l.cx) * 16 + 8 - 120, (int(l.cy) + 5) * 16 - 6.51))
+		G.hp = G.max_hp()
+		G.fuel = G.max_fuel()
+		sim(0.3)
+		ok(f.boss_active() and int(f.boss.i) == i, "%s wakes up when you enter its lair" % G.BOSSES[i].name)
+		var hp0: float = f.boss.max
+		var cash := G.money
+		sim(6.0, {"fire": true, "right": true})
+		G.ui.popups.clear()
+		var hit: bool = f.boss.is_empty() or float(f.boss.hp) < hp0 or G.stat("wrecks") > 0
+		ok(hit, "fighting %s works (boss hp %s)" % [G.BOSSES[i].name, str(f.boss.get("hp", -1))])
+		if not f.boss_active():
+			pl.teleport(Vector2(int(l.cx) * 16 + 8, (int(l.cy) + 5) * 16 - 6.51))
+			sim(0.3)
+		G.hp = G.max_hp()
+		f.hurt_boss(1e12)
+		sim(2.0)
+		G.ui.popups.clear()
+		ok(G.bosses_done.has(i) and G.money > cash, "%s beaten: cash paid" % G.BOSSES[i].name)
+		ok(G.pets.has(int(G.BOSSES[i].pet)), "%s gives its pet" % G.BOSSES[i].name)
+		sim(0.5)
+		ok(not f.boss_active(), "beaten bosses stay beaten")
+	G.check_achievements()
+	ok(G.has_ach("boss1") and G.has_ach("boss4") and G.has_ach("pet1"), "boss + pet achievements")
+	# leaving the lair puts the boss back to sleep with full health
+	G.bosses_done.erase(1)
+	var l1: Dictionary = w.lairs[1]
+	pl.teleport(Vector2(int(l1.cx) * 16 + 8, (int(l1.cy) + 5) * 16 - 6.51))
+	sim(0.3)
+	f.hurt_boss(10.0)
+	pl.teleport(Vector2(int(l1.cx) * 16 + 8, (int(l1.cy) - 40) * 16))
+	sim(5.0)
+	G.ui.toasts.clear()
+	ok(f.boss.is_empty() or (f.boss.state == "sleep" and float(f.boss.hp) == float(f.boss.max)), "boss heals and sleeps when you run away")
+	G.bosses_done.append(1)
+	# pet eggs and pet levels
+	G.money = 1e12
+	G.ui.open_building("supply")
+	var n := G.pets.size()
+	for i in G.ui.rows_cache.size():
+		if str(G.ui.rows_cache[i].get("t", "")) == "Mystery Egg":
+			G.ui._activate(i)
+			break
+	G.ui.close_all()
+	G.ui.popups.clear()
+	ok(G.pets.size() == n + 1, "Mystery Egg hatches a new pet")
+	var sell0 := G.bonus("sell") + G.bonus("fuel_eff") + G.bonus("drill_speed") + G.bonus("light")
+	for k in 4:
+		G.hatch_egg()
+	ok(G.egg_pool().is_empty() and G.pets.size() == 8, "all 8 pets collected")
+	G.ui.open("Pets", G.ui._pet_rows)
+	for i in G.ui.rows_cache.size():
+		if str(G.ui.rows_cache[i].get("t", "")).begins_with("   Level up"):
+			G.ui._activate(i)
+	G.ui.close_all()
+	var sell1 := G.bonus("sell") + G.bonus("fuel_eff") + G.bonus("drill_speed") + G.bonus("light")
+	ok(sell1 > sell0, "pets add bonuses and level up (%.2f -> %.2f)" % [sell0, sell1])
+	for k in 12:
+		G.upgrade_pet(3)
+	ok(G.pet_level(3) == G.PET_MAX, "pets stop at max level")
+	G.check_achievements()
+	ok(G.has_ach("pet8") and G.has_ach("petmax"), "pet achievements")
+	G.pet_active = 2
+	pl.teleport(Vector2(x * 16 + 8, (y + 1) * 16 - 6.51))
+	pl.critters.clear()
+	pl.spawn_critter("bat", Vector2((x + 4) * 16 + 8, (y - 2) * 16))
+	crit = G.stat("critters")
+	sim(4.0)
+	ok(G.stat("critters") > crit, "your pet zaps critters")
+	G.ui.toasts.clear()
+
+
+func test_pet_save() -> void:
+	G.save_game()
+	var pets: Dictionary = G.pets.duplicate()
+	var bosses: Array = G.bosses_done.duplicate()
+	var act := G.pet_active
+	G.pets = {}
+	G.bosses_done = []
+	G.pet_active = -1
+	await main.continue_game()
+	await frames(2)
+	G.ui.popups.clear()
+	ok(G.pets == pets and G.bosses_done == bosses and G.pet_active == act, "pets and beaten bosses are saved")
+	ok(G.lv("torpedo") >= 1, "torpedo level loads")
+
+
+func test_mobile() -> void:
+	var ui = G.ui
+	G.settings.mobile = 1
+	ok(G.mobile() and ui.big() and ui.touch_on(), "mobile mode turns on big UI + touch")
+	ok(is_equal_approx(G.zoom(), 1.3), "mobile mode zooms in")
+	ui.open("How to Play", ui._help_rows)
+	ok(ui._row_rect(1).size.y >= 23.0, "mobile menu rows are big")
+	ok(ui._vis_rows() == ui.M_VISIBLE_ROWS, "mobile visible rows")
+	# drag to scroll
+	ui.menu.scroll = 0
+	var r: Rect2 = ui._row_rect(3)
+	var p := r.get_center()
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	e.position = p
+	ui._input(e)
+	var mv := InputEventMouseMotion.new()
+	mv.position = p - Vector2(0, 100)
+	ui._input(mv)
+	var e2 := InputEventMouseButton.new()
+	e2.button_index = MOUSE_BUTTON_LEFT
+	e2.pressed = false
+	e2.position = p - Vector2(0, 100)
+	ui._input(e2)
+	ok(ui.menu != null and ui.menu.scroll >= 3, "drag scrolls the menu (scroll %d)" % (ui.menu.scroll if ui.menu else -1))
+	# a tap on the last row (Back) closes it
+	ui.menu.scroll = maxi(0, ui.rows_cache.size() - ui._vis_rows())
+	var back: Vector2 = ui._row_rect(ui.rows_cache.size() - 1).get_center()
+	e.position = back
+	ui._input(e)
+	e2.position = back
+	ui._input(e2)
+	ok(ui.menu == null, "tapping Back works in mobile mode")
+	G.main.touch._layout()
+	ok(G.main.touch.PAD_R > 60.0, "mobile touch controls are bigger")
+	ui.close_all()
+	G.settings.mobile = 0
+	G.main.touch._layout()
+	ok(not G.mobile(), "mobile mode off again")
+
+
 func test_prestige() -> void:
 	var old_seed := G.seed_num
 	G.run_earned = 1e6
@@ -377,6 +586,8 @@ func test_prestige() -> void:
 	ok(G.seed_num != old_seed, "new world")
 	ok(G.rigs.is_empty() and G.lv("drill") <= 2, "run reset")
 	ok(G.artifacts.size() == arts, "artifacts kept")
+	ok(G.pets.size() == 8, "pets kept after selling")
+	ok(G.bosses_done.is_empty(), "bosses come back in the new company")
 	ok(G.money >= 1500.0, "seed money perk")
 	ok(G.world.artifacts.size() == 12 - G.artifacts.size(), "found artifacts aren't placed again")
 	G.ui.popups.clear()

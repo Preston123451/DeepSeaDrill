@@ -299,3 +299,81 @@ func draw_pod(ci: CanvasItem, c: Vector2, facing: int, drill_dir: Vector2i, pain
 	ci.draw_line(Vector2(-4 * facing, -7), Vector2(-4 * facing, -10), b, 1.0)
 	ci.draw_circle(Vector2(-4 * facing, -10.5), 1.2, Color("ff4d4d") if fmod(t, 1.0) < 0.5 else Color("ffd0d0"))
 	ci.draw_set_transform_matrix(Transform2D())
+
+
+## Draws a pet (about 12px big at s = 1). kind comes from G.PETS.
+func draw_pet(ci: CanvasItem, kind: String, p: Vector2, col: Color, t: float, face: int = 1, s: float = 1.0) -> void:
+	var f := float(face)
+	var dark := col.darkened(0.45)
+	match kind:
+		"puffer":
+			var r := (5.0 + sin(t * 3.0) * 0.6) * s
+			for k in 8:
+				var a := k / 8.0 * TAU + t * 0.5
+				ci.draw_line(p + Vector2(cos(a), sin(a)) * r, p + Vector2(cos(a), sin(a)) * (r + 2.5 * s), dark, 1.0)
+			ci.draw_circle(p, r, col)
+			ci.draw_circle(p + Vector2(0, 2) * s, r * 0.6, col.lightened(0.4))
+			_eye(ci, p + Vector2(2 * f, -1.5) * s, 1.4, s, f)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-r * f, 0), p + Vector2((-r - 4 * s) * f, -3 * s), p + Vector2((-r - 4 * s) * f, 3 * s)]), dark)
+		"crab", "kingcrab":
+			var leg := sin(t * 10.0) * 1.2 * s
+			for k in 3:
+				ci.draw_line(p + Vector2(-4 + k * 4, 2) * s, p + Vector2(-5 + k * 4, 5) * s + Vector2(leg, 0), dark, 1.0)
+			ci.draw_rect(Rect2(p + Vector2(-5, -2) * s, Vector2(10, 5) * s), col)
+			ci.draw_rect(Rect2(p + Vector2(-5, -2) * s, Vector2(10, 1.5) * s), col.lightened(0.3))
+			for side in [-1.0, 1.0]:
+				ci.draw_circle(p + Vector2(7 * side, -2 + sin(t * 4.0 + side) * 1.0) * s, 2.2 * s, col.darkened(0.15))
+			_eye(ci, p + Vector2(-2, -4) * s, 1.1, s, f)
+			_eye(ci, p + Vector2(2, -4) * s, 1.1, s, f)
+			if kind == "kingcrab":
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-3, -6) * s, p + Vector2(-3, -9) * s, p + Vector2(-1.5, -7.5) * s, p + Vector2(0, -10) * s, p + Vector2(1.5, -7.5) * s, p + Vector2(3, -9) * s, p + Vector2(3, -6) * s]), Color("ffd23f"))
+		"jelly":
+			ci.draw_texture_rect(glow(), Rect2(p - Vector2(10, 10) * s, Vector2(20, 20) * s), false, Color(col.r, col.g, col.b, 0.4))
+			for k in 4:
+				var x := (-3 + k * 2) * s
+				var pts := PackedVector2Array()
+				for j in 4:
+					pts.append(p + Vector2(x + sin(t * 5.0 + k + j) * 1.0 * s, (1 + j * 2.0) * s))
+				ci.draw_polyline(pts, col.lightened(0.3), 1.0)
+			ci.draw_circle(p + Vector2(0, -1) * s, 4.5 * s, col)
+			ci.draw_rect(Rect2(p + Vector2(-4.5, -1) * s, Vector2(9, 2.5) * s), col)
+			_eye(ci, p + Vector2(-1.5, -1.5) * s, 1.0, s, f)
+			_eye(ci, p + Vector2(1.5, -1.5) * s, 1.0, s, f)
+		"fish":
+			var wig := sin(t * 8.0) * 1.5 * s
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-4 * f, 0) * s, p + Vector2(-8 * f * s, -3.5 * s + wig), p + Vector2(-8 * f * s, 3.5 * s + wig)]), dark)
+			ci.draw_circle(p, 4.5 * s, col)
+			ci.draw_circle(p + Vector2(1.5 * f, 1.5) * s, 2.5 * s, col.lightened(0.35))
+			_eye(ci, p + Vector2(2 * f, -1.2) * s, 1.4, s, f)
+			ci.draw_line(p + Vector2(-1, -4.5) * s, p + Vector2(-3 * f, -7) * s, dark, 1.5)
+		"golem":
+			ci.draw_texture_rect(glow(), Rect2(p - Vector2(10, 10) * s, Vector2(20, 20) * s), false, Color(col.r, col.g, col.b, 0.35))
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6) * s, p + Vector2(5, -2) * s, p + Vector2(4, 4) * s, p + Vector2(-4, 4) * s, p + Vector2(-5, -2) * s]), col)
+			ci.draw_line(p + Vector2(0, -6) * s, p + Vector2(0, 4) * s, col.lightened(0.5), 1.0)
+			ci.draw_rect(Rect2(p + Vector2(-2.5, -1.5) * s, Vector2(1.5, 1.5) * s), Color("123047"))
+			ci.draw_rect(Rect2(p + Vector2(1, -1.5) * s, Vector2(1.5, 1.5) * s), Color("123047"))
+		"wyrm":
+			var prev := p
+			for k in range(1, 5):
+				var q := p + Vector2(-k * 3.0 * f, sin(t * 6.0 - k) * 2.0) * s
+				ci.draw_line(prev, q, col.darkened(0.1 * k), (4.0 - k * 0.5) * s)
+				prev = q
+			ci.draw_circle(p, 3.5 * s, col)
+			ci.draw_circle(p + Vector2(1.5 * f, -1) * s, 1.0 * s, Color("ffe14d"))
+			if fmod(t, 1.5) < 0.3:
+				ci.draw_circle(p + Vector2(4.5 * f, 0.5) * s, 1.2 * s, Color("ffd23f"))
+		"levi":
+			ci.draw_texture_rect(glow(), Rect2(p - Vector2(11, 11) * s, Vector2(22, 22) * s), false, Color(col.r, col.g, col.b, 0.35))
+			var tail := sin(t * 4.0) * 2.0 * s
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-5 * f, 0) * s, p + Vector2(-9 * f * s, -4 * s + tail), p + Vector2(-9 * f * s, 3 * s + tail)]), dark)
+			ci.draw_rect(Rect2(p + Vector2(-5, -3.5) * s, Vector2(10, 7) * s), col)
+			ci.draw_circle(p + Vector2(5 * f, 0) * s, 3.5 * s, col)
+			ci.draw_rect(Rect2(p + Vector2(-4, 1) * s, Vector2(8, 2.5) * s), col.lightened(0.35))
+			_eye(ci, p + Vector2(4.5 * f, -1) * s, 1.1, s, f)
+			for k in 3:
+				ci.draw_circle(p + Vector2((-2 + k * 2.5) * f, -4.5) * s, 0.8 * s, Color("fff7c2"))
+
+
+func _eye(ci: CanvasItem, at: Vector2, r: float, s: float, f: float) -> void:
+	ci.draw_circle(at, r * s, Color.WHITE)
+	ci.draw_circle(at + Vector2(0.4 * f, 0) * s, r * 0.55 * s, Color.BLACK)

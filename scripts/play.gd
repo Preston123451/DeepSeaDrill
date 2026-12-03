@@ -6,6 +6,7 @@ const HW := 6.5           # half width of the pod's hitbox
 const GRAV := 520.0
 
 var world: Node2D
+var fight: Node2D
 var pos := Vector2()
 var vel := Vector2()
 var cam := Vector2()
@@ -55,6 +56,8 @@ func spawn_at_hq() -> void:
 	vel = Vector2.ZERO
 	drilling = false
 	critters.clear()
+	if fight:
+		fight.on_teleport()
 	snap_cam()
 
 
@@ -63,9 +66,10 @@ func snap_cam() -> void:
 
 
 func _cam_target() -> Vector2:
-	var c := pos - Vector2(320, 170)
-	c.x = clampf(c.x, 0.0, G.W * TS - 640.0)
-	c.y = clampf(c.y, -100.0, G.H * TS - 360.0)
+	var z := G.zoom()
+	var c := pos - Vector2(320, 170) / z
+	c.x = clampf(c.x, 0.0, G.W * TS - 640.0 / z)
+	c.y = clampf(c.y, -100.0, G.H * TS - 360.0 / z)
 	return c
 
 
@@ -97,7 +101,9 @@ func _process(delta: float) -> void:
 	var so := Vector2.ZERO
 	if shake > 0.0 and G.settings.shake:
 		so = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 6.0
-	get_parent().position = (-cam + so).round()
+	var z := G.zoom()
+	get_parent().scale = Vector2(z, z)
+	get_parent().position = ((-cam + so) * z).round()
 	queue_redraw()
 	reveal_t += d
 	if reveal_t > 0.15:
@@ -114,6 +120,8 @@ func step(d: float) -> void:
 		if G.ui:
 			G.ui.banner(G.LAYERS[layer].name, "Depth %dm" % depth_m())
 		Sfx.play("ach")
+	if fight:
+		fight.step(d)
 	if drilling:
 		_drill_step(d)
 		_hazards(d)
@@ -387,6 +395,9 @@ func open_chest(at: Vector2, l: int) -> void:
 	elif r < 0.36:
 		G.rig_kits += 1
 		add_float(at + Vector2(0, -12), "+1 Rig Kit!", Color("4fd86a"))
+	elif r < 0.38 and not G.egg_pool().is_empty():
+		var pet := G.hatch_egg()
+		G.ui.pet_hatched(pet, "There was an egg in the chest... it hatched!")
 
 
 func _touch_heart() -> void:
@@ -424,6 +435,8 @@ func explode(at: Vector2, r: int, self_dmg: float) -> void:
 	for c in critters:
 		if c.p.distance_to(at) < (r + 2) * TS:
 			c.hp = 0
+	if fight:
+		fight.explosion(at, r)
 
 
 # ================================================================ hazards and damage
@@ -475,7 +488,7 @@ func wreck(why: String) -> void:
 		_part(pos, Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(30, 200), [Color("ffd23f"), Color("ff4d4d"), G.PAINTS[G.paint].a][randi() % 3], 1.2, 3.0)
 	var lost := G.cargo_count()
 	G.cargo.clear()
-	var whys := {"fall": "You fell too far.", "heat": "It got way too hot down there.", "lava": "You drove into lava!", "critter": "Critters smashed your pod.", "boom": "Kaboom!"}
+	var whys := {"boss": "The boss got you! Upgrade Torpedoes and Hull, then try again.", "fall": "You fell too far.", "heat": "It got way too hot down there.", "lava": "You drove into lava!", "critter": "Critters smashed your pod.", "boom": "Kaboom!"}
 	_go_home()
 	G.hp = G.max_hp()
 	G.fuel = G.max_fuel()
@@ -494,6 +507,8 @@ func teleport(p: Vector2) -> void:
 	pos = p
 	vel = Vector2.ZERO
 	critters.clear()
+	if fight:
+		fight.on_teleport()
 	snap_cam()
 	Sfx.play("warp")
 
@@ -540,6 +555,8 @@ func use_item(k: String) -> void:
 			for c in critters:
 				if c.p.distance_to(pos) < 9 * TS:
 					c.hp = 0
+			if fight:
+				fight.stun(pos, 9 * TS)
 
 
 func can_place_rig() -> String:
@@ -678,7 +695,7 @@ func _critters_step(d: float) -> void:
 	spawn_t -= d
 	if spawn_t <= 0.0:
 		spawn_t = 1.5
-		if critters.size() < 6:
+		if critters.size() < 6 and not (fight and fight.boss_active()):
 			_try_spawn()
 	for c in critters:
 		var info: Dictionary = CRITTERS[c.type]
@@ -730,6 +747,11 @@ func _critters_step(d: float) -> void:
 			for i in 10:
 				_part(c.p, Vector2(randf_range(-80, 80), randf_range(-80, 40)), CRITTERS[c.type].col, 0.6, 2.0)
 	critters = critters.filter(func(c): return c.hp > 0 and c.p.distance_to(pos) < 40 * TS)
+
+
+func spawn_critter(kind: String, p: Vector2) -> void:
+	var info: Dictionary = CRITTERS[kind]
+	critters.append({"type": kind, "p": p, "v": Vector2.ZERO, "hp": int(info.hp), "dir": 1 if randf() < 0.5 else -1, "cd": 0.5, "t": 0.0, "seed": randf() * 10.0})
 
 
 func _try_spawn() -> void:

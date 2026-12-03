@@ -1,7 +1,7 @@
 extends Node
 ## Global state for Deep Sea Drill Co.: data tables, money, upgrades, rigs, saving and offline earnings.
 
-const VERSION := "1.0.0"
+const VERSION := "1.1.0"
 const TITLE := "Deep Sea Drill Co."
 const SAVE_PATH := "user://deepdrill_save.json"
 const BACKUP_PATH := "user://deepdrill_save.bak.json"
@@ -87,8 +87,31 @@ const UPGRADES := {
 	"scanner": {"name": "Ore Scanner", "start": 0, "max": 5, "base": 1200.0, "mult": 4.5, "desc": "Shows ore and treasure through solid rock."},
 	"nightshift": {"name": "Night Shift", "start": 0, "max": 5, "base": 2000.0, "mult": 5.0, "desc": "+10% offline rig earnings per level."},
 	"overtime": {"name": "Overtime", "start": 0, "max": 10, "base": 1000.0, "mult": 3.0, "desc": "Rigs keep earning 1 more hour while you're away."},
+	"torpedo": {"name": "Torpedoes", "start": 1, "max": 10, "base": 400.0, "mult": 3.3, "desc": "Your pod's torpedoes (F / FIRE) hit harder. Great for bosses!"},
 }
-const GARAGE := ["drill", "engine", "tank", "hull", "cargo", "lights", "radiator", "scanner"]
+const GARAGE := ["drill", "engine", "tank", "hull", "cargo", "lights", "radiator", "scanner", "torpedo"]
+
+## Pets follow your pod, zap critters and give bonuses. Every pet you own helps; they're yours forever.
+const PETS := [
+	{"name": "Bubbles", "kind": "puffer", "b": "fuel_eff", "v": 0.05, "base": 1500.0, "col": Color("ffd23f"), "desc": "Fuel lasts %d%% longer.", "how": "Hatch it from a Mystery Egg (Supply Shop)."},
+	{"name": "Pinchy", "kind": "crab", "b": "drill_speed", "v": 0.04, "base": 1500.0, "col": Color("ff8a5c"), "desc": "Dig %d%% faster.", "how": "Hatch it from a Mystery Egg (Supply Shop)."},
+	{"name": "Glowy", "kind": "jelly", "b": "light", "v": 0.3, "base": 1500.0, "col": Color("c38bff"), "desc": "Headlights reach +%.1f tiles.", "how": "Hatch it from a Mystery Egg (Supply Shop)."},
+	{"name": "Goldie", "kind": "fish", "b": "sell", "v": 0.03, "base": 1500.0, "col": Color("ffb347"), "desc": "Ore sells for %d%% more.", "how": "Hatch it from a Mystery Egg (Supply Shop)."},
+	{"name": "Snappy", "kind": "kingcrab", "b": "torpedo", "v": 0.08, "base": 20000.0, "col": Color("ff4d4d"), "desc": "Torpedoes hit %d%% harder.", "how": "Beat King Snapjaw (boss in the Clay Shelf)."},
+	{"name": "Shardy", "kind": "golem", "b": "rig", "v": 0.05, "base": 200000.0, "col": Color("7fd8ff"), "desc": "Rigs earn %d%% more.", "how": "Beat the Crystal Golem (boss in the Crystal Caverns)."},
+	{"name": "Ember", "kind": "wyrm", "b": "hull", "v": 0.06, "base": 3000000.0, "col": Color("ff6a1a"), "desc": "Hull is %d%% tougher.", "how": "Beat the Magma Wyrm (boss in the Magma Belt)."},
+	{"name": "Levi", "kind": "levi", "b": "offline_cap", "v": 0.5, "base": 40000000.0, "col": Color("9b7bff"), "desc": "Rigs earn %.1f more hours while you're away.", "how": "Beat the Void Leviathan (boss in The Void)."},
+]
+const PET_MAX := 10
+const EGG_PETS := [0, 1, 2, 3]
+
+## Bosses live in lairs (big caves). Beat one for a pile of cash and its pet. They come back when you sell the company.
+const BOSSES := [
+	{"name": "King Snapjaw", "row": 136, "hp": 90.0, "dmg": 10.0, "kind": "crab", "col": Color("ff6a4a"), "cash": 12000.0, "pet": 4, "r": 15.0},
+	{"name": "Crystal Golem", "row": 214, "hp": 600.0, "dmg": 22.0, "kind": "golem", "col": Color("7fd8ff"), "cash": 150000.0, "pet": 5, "r": 16.0},
+	{"name": "Magma Wyrm", "row": 366, "hp": 3500.0, "dmg": 45.0, "kind": "wyrm", "col": Color("ff6a1a"), "cash": 3000000.0, "pet": 6, "r": 11.0},
+	{"name": "Void Leviathan", "row": 562, "hp": 16000.0, "dmg": 90.0, "kind": "levi", "col": Color("9b7bff"), "cash": 60000000.0, "pet": 7, "r": 14.0},
+]
 
 const ITEMS := {
 	"dynamite": {"name": "Dynamite", "price": 150.0, "key": "1", "col": Color("ff4d4d"), "desc": "Blasts a big hole, even through boulders. Ore inside goes in your cargo."},
@@ -158,6 +181,11 @@ const ACH := [
 	["shares25", "Board Member", "Own 25 shares."],
 	["daily7", "Regular", "Reach a 7 day daily bonus streak."],
 	["maxdrill", "Drill Sergeant", "Max out your drill."],
+	["boss1", "Boss Fight", "Beat a boss."],
+	["boss4", "Monster Hunter", "Beat all 4 bosses in one company."],
+	["pet1", "Best Friend", "Get your first pet."],
+	["pet8", "Zookeeper", "Collect all 8 pets."],
+	["petmax", "Super Pet", "Level a pet all the way to 10."],
 ]
 
 const PAINTS := [
@@ -174,6 +202,8 @@ const PAINTS := [
 	{"name": "Golden", "a": Color("ffe14d"), "b": Color("b8860b"), "ach": "shares25"},
 	{"name": "Rainbow", "a": Color("ff5fa2"), "b": Color("3fd0ff"), "ach": "art12"},
 	{"name": "Starcore", "a": Color("fff7c2"), "b": Color("ff9a1a"), "ach": "heart"},
+	{"name": "Monster", "a": Color("9b7bff"), "b": Color("ff4d4d"), "ach": "boss4"},
+	{"name": "Pet Pal", "a": Color("ffb3d9"), "b": Color("7fd8ff"), "ach": "pet8"},
 ]
 
 const MINERS := [
@@ -216,6 +246,8 @@ var stats := {}
 var last_daily := ""
 var streak := 0
 var heart_touches := 0
+var pets := {}                # pet id (int) -> level
+var pet_active := -1          # the pet that follows you around
 
 # this company
 var money := 0.0
@@ -232,8 +264,9 @@ var outposts_done: Array = []
 var miners_done: Array = []
 var deepest := 0
 var playtime := 0.0
+var bosses_done: Array = []
 
-var settings := {"master": 0.8, "music": 0.5, "sfx": 0.8, "fullscreen": false, "shake": true, "touch": 0}
+var settings := {"master": 0.8, "music": 0.5, "sfx": 0.8, "fullscreen": false, "shake": true, "touch": 0, "mobile": 0}
 
 # market (not saved)
 var market := {}
@@ -275,7 +308,7 @@ func _setup_input() -> void:
 		"left": [KEY_LEFT, KEY_A], "right": [KEY_RIGHT, KEY_D], "up": [KEY_UP, KEY_W, KEY_SPACE], "down": [KEY_DOWN, KEY_S],
 		"use": [KEY_E, KEY_ENTER, KEY_KP_ENTER], "rig": [KEY_R], "menu": [KEY_ESCAPE, KEY_TAB, KEY_P], "map": [KEY_M],
 		"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4], "item5": [KEY_5],
-		"fullscreen": [KEY_F11],
+		"fullscreen": [KEY_F11], "fire": [KEY_F, KEY_X, KEY_J],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
@@ -285,7 +318,7 @@ func _setup_input() -> void:
 			ev.physical_keycode = k
 			InputMap.action_add_event(a, ev)
 	var pads := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "up": JOY_BUTTON_A, "down": JOY_BUTTON_DPAD_DOWN,
-		"use": JOY_BUTTON_X, "rig": JOY_BUTTON_Y, "menu": JOY_BUTTON_START, "map": JOY_BUTTON_BACK}
+		"use": JOY_BUTTON_X, "rig": JOY_BUTTON_Y, "menu": JOY_BUTTON_START, "map": JOY_BUTTON_BACK, "fire": JOY_BUTTON_B}
 	for a in pads:
 		var jb := InputEventJoypadButton.new()
 		jb.button_index = pads[a]
@@ -384,7 +417,97 @@ func bonus(b: String) -> float:
 	for a in artifacts:
 		if ARTIFACTS[int(a)].b == b:
 			t += float(ARTIFACTS[int(a)].v)
+	for p in pets:
+		if PETS[int(p)].b == b:
+			t += float(PETS[int(p)].v) * int(pets[p])
 	return t
+
+
+# ---------------------------------------------------------------- pets
+func pet_level(i: int) -> int:
+	return int(pets.get(i, 0))
+
+
+func pet_bonus_str(i: int, lvl: int) -> String:
+	var p: Dictionary = PETS[i]
+	var v: float = float(p.v) * lvl
+	if str(p.desc).contains("%d"):
+		return str(p.desc) % int(round(v * 100.0))
+	return str(p.desc) % v
+
+
+func pet_cost(i: int) -> float:
+	return round(float(PETS[i].base) * pow(3.0, pet_level(i) - 1))
+
+
+func upgrade_pet(i: int) -> bool:
+	if pet_level(i) <= 0 or pet_level(i) >= PET_MAX or not spend(pet_cost(i)):
+		return false
+	pets[i] = pet_level(i) + 1
+	add_stat("pet_upgrades")
+	return true
+
+
+## Gives a pet. Returns false if you already had it.
+func give_pet(i: int) -> bool:
+	if pets.has(i):
+		return false
+	pets[i] = 1
+	if pet_active < 0:
+		pet_active = i
+	return true
+
+
+func egg_pool() -> Array:
+	var pool := []
+	for i in EGG_PETS:
+		if not pets.has(i):
+			pool.append(i)
+	return pool
+
+
+func egg_price() -> float:
+	var owned := EGG_PETS.size() - egg_pool().size()
+	return round(2500.0 * pow(6.0, owned))
+
+
+## Hatches a random egg pet you don't have yet. Returns its id, or -1.
+func hatch_egg() -> int:
+	var pool := egg_pool()
+	if pool.is_empty():
+		return -1
+	var i: int = pool[randi() % pool.size()]
+	give_pet(i)
+	return i
+
+
+func torpedo_dmg() -> float:
+	return 3.0 * pow(1.55, lv("torpedo") - 1) * (1.0 + bonus("torpedo")) * (1.25 if perk(4) else 1.0)
+
+
+# ---------------------------------------------------------------- mobile mode
+var _mobile_dev := -1
+
+
+func is_mobile_device() -> bool:
+	if _mobile_dev < 0:
+		_mobile_dev = 0
+		if OS.has_feature("mobile"):
+			_mobile_dev = 1
+		elif OS.has_feature("web"):
+			var v = JavaScriptBridge.eval("(navigator.maxTouchPoints > 0 && window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1 : 0", true)
+			_mobile_dev = 1 if str(v) == "1" else 0
+	return _mobile_dev == 1
+
+
+## Mobile mode: bigger buttons and menus, zoomed-in camera. Auto turns on for phones and tablets.
+func mobile() -> bool:
+	var s := int(settings.get("mobile", 0))
+	return s == 1 or (s == 0 and is_mobile_device())
+
+
+func zoom() -> float:
+	return 1.3 if mobile() else 1.0
 
 
 func perk(i: int) -> bool:
@@ -710,6 +833,17 @@ func check_achievements() -> void:
 		unlock("daily7")
 	if lv("drill") >= 10:
 		unlock("maxdrill")
+	if bosses_done.size() >= 1:
+		unlock("boss1")
+	if bosses_done.size() >= 4:
+		unlock("boss4")
+	if pets.size() >= 1:
+		unlock("pet1")
+	if pets.size() >= PETS.size():
+		unlock("pet8")
+	for p in pets:
+		if int(pets[p]) >= PET_MAX:
+			unlock("petmax")
 
 
 func paint_owned(i: int) -> bool:
@@ -729,6 +863,7 @@ func reset_run() -> void:
 	rigs = []
 	cargo = {}
 	miners_done = []
+	bosses_done = []
 	if not perk(3):
 		outposts_done = []
 	deepest = 0
@@ -760,6 +895,8 @@ func new_game() -> void:
 	streak = 0
 	heart_touches = 0
 	outposts_done = []
+	pets = {}
+	pet_active = -1
 	reset_run()
 	loaded = true
 	_last_tick = now()
@@ -821,12 +958,20 @@ func to_dict() -> Dictionary:
 		"money": money, "run_earned": run_earned, "up": up, "items": items, "rig_kits": rig_kits,
 		"rigs": rigs, "fuel": fuel, "hp": hp, "cargo": c, "seed": seed_num, "outposts": outposts_done,
 		"miners": miners_done, "deepest": deepest, "playtime": playtime,
+		"pets": _pets_out(), "pet_active": pet_active, "bosses": bosses_done,
 	}
 	if world:
 		d["world"] = world.save_data()
 	if play:
 		d["pod"] = [play.pos.x, play.pos.y]
 	return d
+
+
+func _pets_out() -> Dictionary:
+	var o := {}
+	for k in pets:
+		o[str(k)] = int(pets[k])
+	return o
 
 
 func save_game() -> bool:
@@ -899,6 +1044,18 @@ func load_game() -> float:
 		miners_done.append(int(m))
 	deepest = int(d.get("deepest", 0))
 	playtime = float(d.get("playtime", 0))
+	pets = {}
+	var pd = d.get("pets", {})
+	if typeof(pd) == TYPE_DICTIONARY:
+		for k in pd:
+			if str(k).is_valid_int() and int(k) >= 0 and int(k) < PETS.size():
+				pets[int(k)] = clampi(int(pd[k]), 1, PET_MAX)
+	pet_active = int(d.get("pet_active", -1))
+	if not pets.has(pet_active):
+		pet_active = -1 if pets.is_empty() else int(pets.keys()[0])
+	bosses_done = []
+	for b in d.get("bosses", []):
+		bosses_done.append(int(b))
 	fuel = clampf(float(d.get("fuel", max_fuel())), 0.0, max_fuel())
 	hp = clampf(float(d.get("hp", max_hp())), 1.0, max_hp())
 	loaded = true

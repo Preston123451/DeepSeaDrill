@@ -143,6 +143,14 @@ func _make_sounds() -> void:
 	b = _make(0.15); _tone(b, 0, 0.15, 300, 500, "tri", 0.3, 3); sounds["bump"] = _wav(b, false)
 	b = _make(0.7); _tone(b, 0, 0.7, 200, 1400, "sine", 0.35, 1); _tone(b, 0.1, 0.6, 400, 2000, "tri", 0.2, 2); sounds["warp"] = _wav(b, false)
 	b = _make(0.3); _tone(b, 0, 0.3, 880, 440, "pulse", 0.2, 3); sounds["warn"] = _wav(b, false)
+	b = _make(0.18); _tone(b, 0, 0.18, 500, 140, "noise", 0.35, 6); _tone(b, 0, 0.12, 320, 120, "square", 0.18, 5); sounds["shoot"] = _wav(b, false)
+	b = _make(1.0); _tone(b, 0, 1.0, 90, 50, "saw", 0.5, 2); _tone(b, 0, 0.9, 140, 70, "square", 0.25, 3); _tone(b, 0, 1.0, 300, 80, "noise", 0.25, 3); sounds["roar"] = _wav(b, false)
+	b = _make(0.12); _tone(b, 0, 0.12, 1800, 600, "square", 0.12, 5); _tone(b, 0, 0.1, 2400, 900, "noise", 0.08, 6); sounds["zap"] = _wav(b, false)
+	b = _make(0.8)
+	for i in 4:
+		_tone(b, i * 0.1, 0.3, 660 * pow(1.19, i), 700 * pow(1.19, i), "tri", 0.3, 3)
+	_tone(b, 0, 0.12, 300, 200, "noise", 0.3, 8)
+	sounds["hatch"] = _wav(b, false)
 	# drill loop
 	b = _make(0.4)
 	for i in b.size():
@@ -156,6 +164,7 @@ const SONGS := {
 	"surface": {"bpm": 104, "root": 57, "prog": [0, 5, 3, 4, 0, 5, 3, 7], "scale": [0, 2, 4, 7, 9], "bass": "tri", "lead": "pulse", "pad": 0.06},
 	"deep": {"bpm": 76, "root": 45, "prog": [0, 0, 3, -2, 0, 0, 5, 3], "scale": [0, 3, 5, 7, 10], "bass": "tri", "lead": "tri", "pad": 0.09},
 	"hot": {"bpm": 92, "root": 52, "prog": [0, 1, 0, -2, 0, 1, 3, 1], "scale": [0, 1, 4, 5, 7], "bass": "square", "lead": "pulse", "pad": 0.05},
+	"boss": {"bpm": 140, "root": 45, "prog": [0, 0, 1, -2, 0, 0, 3, 1], "scale": [0, 1, 3, 5, 7], "bass": "saw", "lead": "square", "pad": 0.04},
 	"void": {"bpm": 64, "root": 50, "prog": [0, 6, 4, 6, 0, 6, 3, 1], "scale": [0, 2, 3, 6, 7], "bass": "sine", "lead": "sine", "pad": 0.11},
 }
 
@@ -166,7 +175,13 @@ func want(name: String) -> void:
 	want_song = name
 	if songs.has(name):
 		_start(name)
-	elif not building.has(name):
+	else:
+		prebuild(name)
+
+
+## Starts building a song in the background so it's ready when it's needed.
+func prebuild(name: String) -> void:
+	if not songs.has(name) and not building.has(name):
 		var spec: Dictionary = SONGS[name]
 		var beat := 60.0 / float(spec.bpm)
 		var dur: float = beat * 4.0 * spec.prog.size()

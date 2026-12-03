@@ -40,6 +40,7 @@ var artifacts := {}        # Vector2i -> artifact index
 var miners: Array = []     # Vector2i per miner
 var outposts: Array = []   # {name, x0, x1, y}
 var heart := Vector2i(-1, -1)
+var lairs: Array = []      # {i, cx, cy} - boss lairs
 var rng := RandomNumberGenerator.new()
 var map_img: Image
 var map_tex: ImageTexture
@@ -164,6 +165,7 @@ func generate(s: int) -> void:
 	artifacts = {}
 	miners = []
 	outposts = []
+	lairs = []
 	var n1 := FastNoiseLite.new()
 	n1.seed = s
 	n1.frequency = 0.04
@@ -477,9 +479,60 @@ func _structures() -> void:
 			if not is_solid_t(get_t(x, row + 1)):
 				_put(x, row + 1, G.DIRT)
 		miners.append(Vector2i(mx2, row))
+	_place_lairs()
 	# nothing may ever cover up an artifact
 	for p in artifacts:
 		tiles[p.y * G.W + p.x] = G.ARTIFACT
+
+
+# ---- boss lairs (placed last, so older worlds keep the same layout)
+func _place_lairs() -> void:
+	for bi in G.BOSSES.size():
+		var cy: int = G.BOSSES[bi].row
+		var cx := rng.randi_range(24, 176)
+		for tries in 30:
+			var bad := _near_artifact(cx, cy, 17)
+			for o in outposts:
+				if absi(cy - int(o.y)) < 13 and cx >= int(o.x0) - 15 and cx <= int(o.x1) + 15:
+					bad = true
+			for m in miners:
+				if absi(m.x - cx) < 17 and absi(m.y - cy) < 10:
+					bad = true
+			if not bad:
+				break
+			cx = rng.randi_range(24, 176)
+		lairs.append({"i": bi, "cx": cx, "cy": cy})
+		carve_lair(lairs[bi])
+
+
+func carve_lair(l: Dictionary) -> void:
+	var cx: int = l.cx
+	var cy: int = l.cy
+	for y in range(cy - 6, cy + 5):
+		for x in range(cx - 13, cx + 14):
+			var dx := (x - cx) / 13.0
+			var dy := (y - cy) / 6.5 if y < cy else 0.0
+			if dx * dx + dy * dy > 1.0:
+				continue
+			var v := get_t(x, y)
+			if v == G.ARTIFACT or v == G.HEART or v == G.OUTPOST or v == G.BEDROCK:
+				continue
+			_put(x, y, G.AIR)
+	for x in range(cx - 13, cx + 14):
+		var v := get_t(x, cy + 5)
+		if v != G.ARTIFACT and v != G.HEART and v != G.OUTPOST and v != G.BEDROCK:
+			_put(x, cy + 5, G.BRICK)
+	# little brick pillars at the edges so it looks like a lair
+	for side in [-1, 1]:
+		for y in range(cy + 1, cy + 5):
+			var x: int = cx + side * 12
+			if get_t(x, y) != G.ARTIFACT:
+				_put(x, y, G.BRICK)
+
+
+func lair_rect(i: int) -> Rect2:
+	var l: Dictionary = lairs[i]
+	return Rect2((int(l.cx) - 12) * TS, (int(l.cy) - 6) * TS, 25 * TS, 11 * TS)
 
 
 func _near_artifact(x: int, y: int, r: int) -> bool:
@@ -564,6 +617,7 @@ func save_data() -> Dictionary:
 		"seed": G.seed_num,
 		"tiles": Marshalls.raw_to_base64(tiles.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"seen": Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"lairs": true,
 	}
 
 
@@ -579,6 +633,10 @@ func load_data(d: Dictionary) -> bool:
 		return false
 	tiles = t2
 	seen = s2
+	if not d.get("lairs", false):
+		# a world from before bosses existed: dig their lairs in now
+		for l in lairs:
+			carve_lair(l)
 	_build_map()
 	return true
 

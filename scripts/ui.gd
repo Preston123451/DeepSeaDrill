@@ -4,6 +4,10 @@ extends Node2D
 const ROW_H := 17
 const PANEL := Rect2(96, 24, 448, 312)
 const VISIBLE_ROWS := 12
+# mobile mode: a bigger panel with bigger rows
+const M_ROW_H := 24
+const M_PANEL := Rect2(14, 6, 612, 348)
+const M_VISIBLE_ROWS := 10
 
 var menu = null                # {title, build: Callable, sel, scroll, kind}
 var menu_stack: Array = []
@@ -20,6 +24,10 @@ var t := 0.0
 var rows_cache: Array = []
 var touch_seen := false
 var hover_slot := -1
+var press_y := -1.0
+var press_scroll := 0
+var press_row := -1
+var dragging := false
 
 
 func _ready() -> void:
@@ -32,7 +40,21 @@ func blocking() -> bool:
 
 func touch_on() -> bool:
 	var s := int(G.settings.touch)
-	return s == 1 or (s == 0 and touch_seen)
+	if s == 2:
+		return false
+	return s == 1 or touch_seen or G.mobile()
+
+
+func big() -> bool:
+	return G.mobile()
+
+
+func _rh() -> int:
+	return M_ROW_H if big() else ROW_H
+
+
+func _panel() -> Rect2:
+	return M_PANEL if big() else PANEL
 
 
 # ================================================================ toasts / popups / banner
@@ -65,6 +87,7 @@ func found_artifact(id: int) -> void:
 
 # ================================================================ menu system
 func open(title: String, build: Callable, kind: String = "") -> void:
+	press_y = -1.0
 	if menu != null:
 		menu_stack.append(menu)
 	menu = {"title": title, "build": build, "sel": -1, "scroll": 0, "kind": kind}
@@ -86,6 +109,7 @@ func close_menu() -> void:
 
 
 func close_all() -> void:
+	press_y = -1.0
 	menu_stack.clear()
 	menu = null
 	rows_cache = []
@@ -126,7 +150,9 @@ func _scroll_to_sel() -> void:
 
 
 func _vis_rows() -> int:
-	return 6 if menu != null and menu.kind == "title" else VISIBLE_ROWS
+	if menu != null and menu.kind == "title":
+		return 6
+	return M_VISIBLE_ROWS if big() else VISIBLE_ROWS
 
 
 func _move_sel(dir: int) -> void:
@@ -167,18 +193,23 @@ func _adjust(i: int, dir: int) -> void:
 
 func _menu_rect() -> Rect2:
 	if menu != null and menu.kind == "title":
+		if big():
+			return Rect2(196, 160, 248, rows_cache.size() * M_ROW_H + 26)
 		return Rect2(220, 176, 200, rows_cache.size() * ROW_H + 28)
-	return PANEL
+	return _panel()
 
 
 func _row_rect(i: int) -> Rect2:
 	var r := _menu_rect()
 	var top := r.position.y + (14.0 if menu.kind == "title" else 30.0)
-	return Rect2(r.position.x + 8, top + (i - menu.scroll) * ROW_H, r.size.x - 16, ROW_H - 1)
+	return Rect2(r.position.x + 8, top + (i - menu.scroll) * _rh(), r.size.x - 16, _rh() - 1)
 
 
 func _close_rect() -> Rect2:
-	return Rect2(PANEL.end.x - 22, PANEL.position.y + 4, 18, 16)
+	var p := _panel()
+	if big():
+		return Rect2(p.end.x - 34, p.position.y + 3, 30, 24)
+	return Rect2(p.end.x - 22, p.position.y + 4, 18, 16)
 
 
 func _row_at(p: Vector2) -> int:
@@ -246,26 +277,44 @@ func _input(ev: InputEvent) -> void:
 			if menu.kind != "title":
 				close_menu()
 		elif ev is InputEventMouseMotion:
-			var i := _row_at(ev.position)
-			if _selectable(i):
-				menu.sel = i
+			if press_y >= 0.0:
+				# drag to scroll (phones)
+				if absf(ev.position.y - press_y) > 8.0:
+					dragging = true
+				if dragging:
+					menu.scroll = clampi(press_scroll - int(round((ev.position.y - press_y) / _rh())), 0, maxi(0, rows_cache.size() - _vis_rows()))
+			else:
+				var i := _row_at(ev.position)
+				if _selectable(i):
+					menu.sel = i
 		elif ev is InputEventMouseButton and ev.pressed:
 			if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 				menu.scroll = maxi(0, menu.scroll - 1)
 			elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				menu.scroll = clampi(menu.scroll + 1, 0, maxi(0, rows_cache.size() - _vis_rows()))
 			elif ev.button_index == MOUSE_BUTTON_LEFT:
-				if menu.kind != "title" and (_close_rect().has_point(ev.position) or not PANEL.has_point(ev.position)):
+				if menu.kind != "title" and (_close_rect().has_point(ev.position) or not _panel().has_point(ev.position)):
 					close_menu()
 				else:
-					var i := _row_at(ev.position)
-					if _selectable(i):
-						menu.sel = i
-						if rows_cache[i].has("adj"):
-							var r := _row_rect(i)
-							_adjust(i, -1 if ev.position.x < r.position.x + r.size.x * 0.5 else 1)
-						else:
-							_activate(i)
+					press_y = ev.position.y
+					press_scroll = menu.scroll
+					press_row = _row_at(ev.position)
+					dragging = false
+					if _selectable(press_row):
+						menu.sel = press_row
+		elif ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			var was := press_y >= 0.0 and not dragging
+			press_y = -1.0
+			dragging = false
+			if was:
+				var i := _row_at(ev.position)
+				if i == press_row and _selectable(i):
+					menu.sel = i
+					if rows_cache[i].has("adj"):
+						var r := _row_rect(i)
+						_adjust(i, -1 if ev.position.x < r.position.x + r.size.x * 0.5 else 1)
+					else:
+						_activate(i)
 		get_viewport().set_input_as_handled()
 		return
 	# --- gameplay HUD clicks (real mouse only; fingers are handled by touch.gd)
@@ -277,9 +326,9 @@ func _input(ev: InputEvent) -> void:
 
 
 func hud_hit(p: Vector2) -> String:
-	if Rect2(532, 84, 49, 14).has_point(p):
+	if _top_btn(0).has_point(p):
 		return "map"
-	if Rect2(585, 84, 49, 14).has_point(p):
+	if _top_btn(1).has_point(p):
 		return "menu"
 	for i in 6:
 		if _slot_rect(i).has_point(p):
@@ -305,7 +354,14 @@ func hud_action(a: String) -> void:
 
 
 func _slot_rect(i: int) -> Rect2:
+	if big():
+		return Rect2(204 + i * 38, 320, 34, 34)
 	return Rect2(229 + i * 31, 326, 28, 28)
+
+
+func _top_btn(i: int) -> Rect2:
+	var h := 22.0 if big() else 14.0
+	return Rect2(532 + i * 53, 84, 49, h)
 
 
 func _process(delta: float) -> void:
@@ -409,6 +465,8 @@ func _pause_rows() -> Array:
 		_btn("Map", "", "See everywhere you've explored.", func():
 			close_all()
 			open_map()),
+		_btn("Upgrades", "", "Upgrade your pod from anywhere (same as the Garage).", func(): open("Upgrades", _garage_rows), true, Color("ff8a5c")),
+		_btn("Pets", "%d/%d" % [G.pets.size(), G.PETS.size()], "Level up your pets and pick who follows you.", func(): open("Pets", _pet_rows), true, Color("ffb3d9")),
 		_btn("Rigs", G.money_str(G.rig_rate_total()) + "/s", "Upgrade your rigs from anywhere.", func(): open("Rig Office", _rig_rows)),
 	]
 	if G.perk(2):
@@ -443,6 +501,11 @@ func _settings_rows() -> Array:
 		_btn("Screen shake", "On" if s.shake else "Off", "", func():
 			G.settings.shake = not G.settings.shake
 			G.save_settings()),
+		_btn("Mobile mode", ["Auto", "On", "Off"][int(s.get("mobile", 0))] + ("  (on)" if int(s.get("mobile", 0)) == 0 and G.mobile() else ""), "Big buttons, big menus and a closer camera for phones. Auto turns it on for phones and tablets.", func():
+			G.settings.mobile = (int(G.settings.get("mobile", 0)) + 1) % 3
+			G.save_settings()
+			if G.play:
+				G.play.snap_cam()),
 		_btn("Touch controls", ["Auto", "On", "Off"][int(s.touch)], "Auto shows them when you touch the screen.", func():
 			G.settings.touch = (int(G.settings.touch) + 1) % 3
 			G.save_settings()),
@@ -465,9 +528,14 @@ func _help_rows() -> Array:
 		["Use", "E or Enter: shops, outposts, miners, rigs."],
 		["Rigs", "R builds a rig where you stand (needs a Rig Kit). Deeper = more money."],
 		["Service", "Visit a rig and press E: instant cash and 2x speed for 5 minutes."],
+		["Torpedoes", "F (or FIRE on touch) shoots torpedoes. Hold Down in the air to shoot down."],
+		["Bosses", "4 bosses sleep in lairs (skulls on the map). Beat them for big cash and a pet!"],
+		["Pets", "Pets follow you, zap critters and give bonuses. Get eggs at the Supply Shop."],
+		["Upgrade", "Pause menu > Upgrades works anywhere. Pets level up in Pause > Pets."],
 		["Items", "1 Dynamite  2 Repair  3 Fuel Can  4 Recall Beacon  5 Sonic Pulse"],
 		["Map", "M shows everywhere you've been."],
-		["Explore", "Find 12 artifacts, 8 stranded miners and 4 broken outposts."],
+		["Explore", "Find 12 artifacts, 8 stranded miners, 4 broken outposts and 4 bosses."],
+		["Phones", "Settings > Mobile mode gives bigger buttons and menus."],
 		["Danger", "Long falls, gas pockets, lava, heat and critters hurt your hull."],
 		["Shares", "Sell your company in the Boardroom for shares: +5% money each, forever."],
 		["Offline", "Rigs earn while the game is closed (Rig Office has upgrades for it)."],
@@ -504,6 +572,8 @@ func _stats_rows() -> Array:
 		_info("Chests opened", str(int(G.stat("chests")))),
 		_info("Critters bumped", str(int(G.stat("critters")))),
 		_info("Miners rescued (this company)", "%d/8" % G.miners_done.size()),
+		_info("Bosses beaten (this company)", "%d/4" % G.bosses_done.size()),
+		_info("Pets", "%d/%d" % [G.pets.size(), G.PETS.size()]),
 		_info("Artifacts", "%d/12" % G.artifacts.size()),
 		_info("Rigs built (all time)", str(int(G.stat("rigs_built")))),
 		_info("Rig money (all time)", G.money_str(G.stat("rig_total"))),
@@ -671,6 +741,17 @@ func _supply_rows() -> Array:
 			if ok:
 				G.items[k] = int(G.items.get(k, 0)) + 1
 			_buy_fx(ok), G.money >= price, it.col))
+	rows.append(_hdr("Pets"))
+	var pool := G.egg_pool()
+	if pool.is_empty():
+		rows.append(_info("   You've hatched every egg pet! Bosses have the rest.", "", Color("7d8ca3")))
+	else:
+		var ep := G.egg_price()
+		rows.append(_btn("Mystery Egg", G.money_str(ep), "Hatches a pet you don't have yet (%d left in eggs). Pets give bonuses and zap critters!" % pool.size(), func():
+			var ok := G.spend(ep)
+			_buy_fx(ok)
+			if ok:
+				pet_hatched(G.hatch_egg(), "The egg wobbles... and hatches!"), G.money >= ep, Color("ffb3d9")))
 	rows.append(_hdr("Rigs"))
 	var full := G.rigs.size() + G.rig_kits >= G.max_rigs()
 	var kp := G.rig_kit_price()
@@ -712,6 +793,43 @@ func _rig_rows() -> Array:
 		rows.append(_btn("Rig %d  %s  Lv %d%s" % [i + 1, G.LAYERS[int(r.layer)].name, int(r.lvl), "  2x!" if boosted else ""], "MAX" if maxed else G.money_str(cost),
 			"Earns %s/s -> %s/s.  Ore bonus +%d%%.  Every 10 levels doubles it!" % [G.money_str(now_r), G.money_str(G.rig_rate(nxt)), int(float(r.bonus) * 100)],
 			func(): _buy_fx(G.upgrade_rig(i)), not maxed and G.money >= cost))
+	return rows
+
+
+func pet_hatched(i: int, msg: String) -> void:
+	if i < 0:
+		return
+	var p: Dictionary = G.PETS[i]
+	Sfx.play("hatch")
+	popup("NEW PET: %s!" % p.name, [msg, "", "%s: %s" % [p.name, G.pet_bonus_str(i, 1)], "Pets follow you around and zap critters.", "Level them up in the pause menu (Pets)."], Color("ffb3d9"))
+	G.check_achievements()
+	G.save_game()
+
+
+func _pet_rows() -> Array:
+	var rows := [_info("Pets owned", "%d / %d" % [G.pets.size(), G.PETS.size()], Color("ffb3d9")),
+		_info("All your pets give their bonus. One follows you and zaps.", "", Color("7d8ca3"))]
+	for i in G.PETS.size():
+		var p: Dictionary = G.PETS[i]
+		var l := G.pet_level(i)
+		if l <= 0:
+			rows.append({"t": "??? (locked pet)", "r": "", "d": p.how, "f": func(): pass, "c": Color("7d8ca3")})
+			continue
+		var maxed := l >= G.PET_MAX
+		var cost := G.pet_cost(i)
+		var following := G.pet_active == i
+		rows.append(_hdr(p.name + ("  (following you)" if following else "")))
+		rows.append(_btn("   Level up  Lv %d/%d" % [l, G.PET_MAX], "MAX" if maxed else G.money_str(cost),
+			"Now: %s%s" % [G.pet_bonus_str(i, l), "" if maxed else "   Next: " + G.pet_bonus_str(i, l + 1)], func():
+				var ok := G.upgrade_pet(i)
+				_buy_fx(ok)
+				if ok:
+					toast("%s is now Lv %d!" % [p.name, G.pet_level(i)], p.col)
+					G.check_achievements(), not maxed and G.money >= cost, p.col))
+		if not following:
+			rows.append(_btn("   Take %s with you" % p.name, "", "Only one pet follows you at a time (they all give bonuses).", func():
+				G.pet_active = i
+				Sfx.play("hatch")))
 	return rows
 
 
@@ -830,20 +948,23 @@ func _draw_menu() -> void:
 	else:
 		draw_rect(Rect2(0, 0, 640, 360), Color(0, 0, 0, 0.35))
 		Art.panel(self, r)
-		Art.text(self, r.position + Vector2(12, 19), menu.title, 13, Color("ffe14d"), 0, true, true)
-		Art.text(self, Vector2(r.end.x - 30, r.position.y + 19), G.money_str(G.money), 11, Color("8ef04a"), 2, true, true)
+		Art.text(self, r.position + Vector2(12, 20), menu.title, 15 if big() else 13, Color("ffe14d"), 0, true, true)
 		var cr := _close_rect()
+		Art.text(self, Vector2(cr.position.x - 8, r.position.y + 20), G.money_str(G.money), 13 if big() else 11, Color("8ef04a"), 2, true, true)
 		draw_rect(cr, Color("a83a3a"))
-		Art.text(self, cr.position + Vector2(9, 12), "X", 10, Color.WHITE, 1, false, true)
+		Art.text(self, cr.position + Vector2(cr.size.x / 2, cr.size.y - 4), "X", 14 if big() else 10, Color.WHITE, 1, false, true)
 	var vis := _vis_rows()
+	var bg := big()
+	var ty := 17.0 if bg else 12.0
 	for i in range(menu.scroll, mini(rows_cache.size(), menu.scroll + vis)):
 		var row: Dictionary = rows_cache[i]
 		var rr := _row_rect(i)
 		var col: Color = row.get("c", Color.WHITE)
 		if row.get("hdr", false):
 			if str(row.t) != "":
-				Art.text(self, rr.position + Vector2(0, 12), row.t, 9, Color("8fd3ff"), 0, true, true)
-				draw_line(rr.position + Vector2(Art.width(row.t, 9, true) + 6, 8), rr.position + Vector2(rr.size.x, 8), Color(0.56, 0.83, 1, 0.3), 1.0)
+				var hs := 11 if bg else 9
+				Art.text(self, rr.position + Vector2(0, ty), row.t, hs, Color("8fd3ff"), 0, true, true)
+				draw_line(rr.position + Vector2(Art.width(row.t, hs, true) + 6, ty - 4), rr.position + Vector2(rr.size.x, ty - 4), Color(0.56, 0.83, 1, 0.3), 1.0)
 			continue
 		var sel: bool = i == menu.sel
 		var ok: bool = row.get("ok", true)
@@ -852,17 +973,17 @@ func _draw_menu() -> void:
 			draw_rect(rr, Color(1, 0.85, 0.3, 0.7), false, 1.0)
 		if not ok and row.get("f") != null:
 			col = col.darkened(0.45)
-		var size := 12 if menu.kind == "title" else 10
+		var size := (15 if bg else 12) if menu.kind == "title" else (12 if bg else 10)
 		if menu.kind == "title":
-			Art.text(self, rr.position + Vector2(rr.size.x / 2, 13), row.t, size, col if not sel else Color("ffe14d"), 1, true, true)
+			Art.text(self, rr.position + Vector2(rr.size.x / 2, ty + 1), row.t, size, col if not sel else Color("ffe14d"), 1, true, true)
 		else:
-			Art.text(self, rr.position + Vector2(4, 12), row.t, size, col)
+			Art.text(self, rr.position + Vector2(4, ty), row.t, size, col)
 		var rt: String = row.get("r", "")
 		if rt != "":
 			var rc := Color("8ef04a") if ok else Color("ff8f6a")
 			if row.get("f") == null or not row.has("ok"):
 				rc = Color("c8d6e5")
-			Art.text(self, rr.position + Vector2(rr.size.x - 4, 12), rt, 10, rc, 2)
+			Art.text(self, rr.position + Vector2(rr.size.x - 4, ty), rt, 12 if bg else 10, rc, 2)
 	# scroll bar
 	if rows_cache.size() > vis:
 		var bar_h := (r.size.y - 80) * vis / rows_cache.size()
@@ -873,10 +994,11 @@ func _draw_menu() -> void:
 		draw_line(Vector2(r.position.x + 8, r.end.y - 50), Vector2(r.end.x - 8, r.end.y - 50), Color(0.56, 0.83, 1, 0.3), 1.0)
 		if menu.sel >= 0 and menu.sel < rows_cache.size():
 			var d: String = rows_cache[menu.sel].get("d", "")
-			var lines := Art.wrap(d, r.size.x - 24, 9)
+			var ds := 10 if bg else 9
+			var lines := Art.wrap(d, r.size.x - 24, ds)
 			for k in mini(2, lines.size()):
-				Art.text(self, Vector2(r.position.x + 12, r.end.y - 35 + k * 12), lines[k], 9, Color("c8d6e5"))
-		var hint := "Tap to choose   Tap X to close" if touch_on() else "Up/Down choose   Enter buy (hold to repeat)   Esc back"
+				Art.text(self, Vector2(r.position.x + 12, r.end.y - 35 + k * (13 if bg else 12)), lines[k], ds, Color("c8d6e5"))
+		var hint := "Tap to choose   Drag to scroll   Tap X to close" if touch_on() else "Up/Down choose   Enter buy (hold to repeat)   Esc back"
 		Art.text(self, Vector2(r.position.x + r.size.x / 2, r.end.y - 6), hint, 8, Color("7d8ca3"), 1)
 
 
@@ -926,12 +1048,22 @@ func _draw_hud() -> void:
 		Art.text(self, Vector2(8, 106), "TOO HOT! Radiator Lv %d needed" % int(G.LAYERS[pl.layer].heat), 9, Color("ff6a1a") if fmod(t, 0.5) < 0.3 else Color("ffd23f"), 0, true, true)
 	elif pl.in_lava:
 		Art.text(self, Vector2(8, 106), "LAVA!", 10, Color("ff6a1a"), 0, true, true)
+	# boss health
+	var f: Node2D = G.main.fight
+	if f.boss_active():
+		var b: Dictionary = f.boss
+		var info: Dictionary = G.BOSSES[int(b.i)]
+		var br := Rect2(200, 8, 240, 10)
+		Art.text(self, Vector2(320, 30 + br.size.y), info.name, 11, info.col.lightened(0.3), 1, true, true)
+		draw_rect(br.grow(2), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(float(b.hp) / float(b.max), 0.0, 1.0), br.size.y)), Color("ff4d4d") if float(b.hp) < float(b.max) * 0.5 else info.col)
+		draw_rect(br.grow(2), Color(1, 1, 1, 0.6), false, 1.0)
 	# minimap
 	_draw_minimap(Rect2(532, 6, 102, 74))
-	for b in [["MAP (M)", Rect2(532, 84, 49, 14)], ["MENU", Rect2(585, 84, 49, 14)]]:
+	for b in [["MAP" if touch_on() else "MAP (M)", _top_btn(0)], ["MENU", _top_btn(1)]]:
 		draw_rect(b[1], Color(0.03, 0.07, 0.13, 0.8))
 		draw_rect(b[1], Color(0.56, 0.83, 1, 0.5), false, 1.0)
-		Art.text(self, b[1].position + Vector2(b[1].size.x / 2, 10), b[0], 7, Color.WHITE, 1)
+		Art.text(self, b[1].position + Vector2(b[1].size.x / 2, b[1].size.y - 4), b[0], 9 if big() else 7, Color.WHITE, 1)
 	# item slots
 	for i in 6:
 		var r := _slot_rect(i)
@@ -1039,6 +1171,15 @@ func _draw_map() -> void:
 		var p: Vector2 = to_scr.call(int(rg.x), int(rg.y))
 		if area.has_point(p):
 			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("4fd86a"))
+	for l in w.lairs:
+		if G.layer_of(int(l.cy)) > G.deepest + 1:
+			continue
+		var p: Vector2 = to_scr.call(int(l.cx), int(l.cy))
+		if area.has_point(p):
+			var done := G.bosses_done.has(int(l.i))
+			draw_circle(p, 5, Color("e8e2d0") if not done else Color("666666"))
+			draw_rect(Rect2(p.x - 1, p.y - 1, 2, 2), Color.BLACK)
+			Art.text(self, p + Vector2(0, -7), G.BOSSES[int(l.i)].name if not done else "(beaten)", 7, Color("ff8f6a") if not done else Color("888888"), 1)
 	var pp: Vector2 = to_scr.call(G.play.pos.x / 16.0, G.play.pos.y / 16.0)
 	if area.has_point(pp):
 		draw_circle(pp, 3.5 + sin(t * 6.0), Color.WHITE)
@@ -1054,7 +1195,7 @@ func _draw_map() -> void:
 		Art.text(self, Vector2(lx + 12, ly), (L.name if reached else "???") + "  %dm" % ((int(L.top) - G.SURFACE) * 2 if i > 0 else 0), 8, Color.WHITE if reached else Color("666666"))
 		ly += 14
 	ly += 6
-	for leg in [[Color.WHITE, "You"], [Color("4fd86a"), "Your rigs"], [Color("ffe14d"), "Outpost"], [Color("ff6b6b"), "! Stranded miner"], [Color("ffd23f"), "Treasure"], [Color("ff6bd6"), "Artifact"]]:
+	for leg in [[Color.WHITE, "You"], [Color("4fd86a"), "Your rigs"], [Color("ffe14d"), "Outpost"], [Color("ff6b6b"), "! Stranded miner"], [Color("ffd23f"), "Treasure"], [Color("ff6bd6"), "Artifact"], [Color("e8e2d0"), "Boss lair"]]:
 		draw_rect(Rect2(lx, ly - 7, 8, 8), leg[0])
 		Art.text(self, Vector2(lx + 12, ly), leg[1], 8, Color("c8d6e5"))
 		ly += 13
@@ -1109,6 +1250,9 @@ func _draw_title() -> void:
 	var pod_y := 200.0 + sin(t * 1.2) * 20.0
 	var pod_x := 110.0 + sin(t * 0.7) * 30.0
 	Art.draw_pod(self, Vector2(pod_x, pod_y), 1, Vector2i(0, 1), G.paint, t, false, true, 2.0)
+	if G.pet_active >= 0 and G.pet_active < G.PETS.size():
+		var pd: Dictionary = G.PETS[G.pet_active]
+		Art.draw_pet(self, pd.kind, Vector2(pod_x - 34, pod_y - 26 + sin(t * 3.0) * 4.0), pd.col, t, 1, 2.0)
 	for k in 6:
 		var by := fmod(t * 40.0 + k * 30.0, 160.0)
 		draw_arc(Vector2(pod_x - 4 + sin(t + k) * 6.0, pod_y - 20 - by), 2.0, 0, TAU, 8, Color(1, 1, 1, 0.5 * (1.0 - by / 160.0)), 1.0)

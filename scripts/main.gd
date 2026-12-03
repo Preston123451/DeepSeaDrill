@@ -4,6 +4,7 @@ extends Node2D
 var view: Node2D
 var world: Node2D
 var play: Node2D
+var fight: Node2D
 var dark: Node2D
 var ui: Node2D
 var touch: Node2D
@@ -24,6 +25,12 @@ func _ready() -> void:
 	play = Node2D.new()
 	play.set_script(load("res://scripts/play.gd"))
 	view.add_child(play)
+	fight = Node2D.new()
+	fight.set_script(load("res://scripts/fight.gd"))
+	view.add_child(fight)
+	fight.world = world
+	fight.play = play
+	play.fight = fight
 	dark = Node2D.new()
 	dark.set_script(load("res://scripts/dark.gd"))
 	view.add_child(dark)
@@ -72,6 +79,7 @@ func _set_world_visible(v: bool) -> void:
 	world.visible = v
 	play.visible = v
 	dark.visible = v
+	fight.visible = v
 
 
 func _process(_d: float) -> void:
@@ -84,6 +92,8 @@ func _process(_d: float) -> void:
 			song = "void"
 		elif d > 60:
 			song = "deep"
+		if fight.boss_active():
+			song = "boss"
 		Sfx.want(song)
 
 
@@ -100,6 +110,7 @@ func to_title() -> void:
 		G.shares = int(d.get("shares", 0))
 		G.paint = int(d.get("paint", 0))
 		G.lifetime = float(d.get("lifetime", 0.0))
+		G.pet_active = int(d.get("pet_active", -1))
 	ui.show_title()
 	Sfx.want("surface")
 
@@ -307,6 +318,36 @@ func _tour(n: int) -> void:
 				G.settings.touch = 1
 				var m: Vector2i = world.miners[1]
 				_tour_at(m.x - 1, m.y)
+			14, 15, 16, 17:
+				var bi := n - 14
+				var l: Dictionary = world.lairs[bi]
+				G.up["torpedo"] = 6
+				for k in G.PETS.size():
+					G.pets[k] = 3
+				G.pet_active = [0, 2, 4, 7][bi]
+				world.reveal(int(l.cx), int(l.cy), 14)
+				play.teleport(Vector2(int(l.cx) * 16 + 8 - 110, (int(l.cy) + 5) * 16 - 6.51))
+				play.facing = 1
+				for k in 40:
+					play.step(1.0 / 60.0)
+				fight.boss.hp = fight.boss.max * 0.62
+				for k in 50:
+					play.scripted_input = {"fire": true}
+					play.step(1.0 / 60.0)
+				play.scripted_input = {}
+			18:
+				for k in [0, 2, 4, 5]:
+					G.pets[k] = 2 + k
+				G.pet_active = 4
+				ui.open("Pets", ui._pet_rows)
+			19, 20:
+				G.settings.mobile = 1
+				G.settings.touch = 1
+				G.pets[1] = 2
+				G.pet_active = 1
+				play.snap_cam()
+				if n == 20:
+					ui.open_building("garage")
 			13:
 				G.up["lights"] = 1
 				G.up["scanner"] = 0

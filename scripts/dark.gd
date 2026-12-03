@@ -69,6 +69,16 @@ func _draw() -> void:
 	for c in play.critters:
 		if c.type == "wisp" or c.type == "slug":
 			_emit(int(c.p.x / TS) - x0, int(c.p.y / TS) - y0, 2.0, 0.5, cols, rows)
+	var fn: Node2D = G.main.fight if G.main else null
+	if fn:
+		if fn.boss_active():
+			_emit(int(fn.boss.p.x / TS) - x0, int(fn.boss.p.y / TS) - y0, 6.0, 0.85, cols, rows)
+		for tp in fn.torps:
+			_emit(int(tp.p.x / TS) - x0, int(tp.p.y / TS) - y0, 2.0, 0.6, cols, rows)
+		for s in fn.shots:
+			_emit(int(s.p.x / TS) - x0, int(s.p.y / TS) - y0, 1.5, 0.6, cols, rows)
+		if G.pet_active >= 0:
+			_emit(int(fn.pet_p.x / TS) - x0, int(fn.pet_p.y / TS) - y0, 2.5, 0.55, cols, rows)
 	# draw darkness
 	var dark_col := Color(0.01, 0.01, 0.03)
 	for j in rows:

@@ -14,7 +14,8 @@ MAC: unzip, then RIGHT-CLICK Deep Sea Drill Co. > Open the first time (it isn't
 
 PHONE / TABLET / CHROMEBOOK: play in a browser at
   https://preston123451.github.io/DeepSeaDrill/
-  (touch controls on phones; Share > Add to Home Screen to play offline)
+  (Mobile mode turns on by itself on phones: big buttons, big menus, closer
+  camera. Change it in Settings. Share > Add to Home Screen to play offline)
 
 LINUX: run ./install.sh to install it (adds it to your app menu, no password
   needed). Or just run ./DeepSeaDrill.x86_64 without installing.
@@ -27,6 +28,7 @@ CONTROLS
   Push into rock ..... drill (down, left, right; hold Up on a ceiling to drill up)
   E / Enter .......... use shops, outposts, rigs, rescue miners
   R .................. build a rig (needs a Rig Kit)
+  F / X .............. fire a torpedo (hold Down in the air to shoot down)
   1-5 ................ Dynamite, Repair Kit, Fuel Can, Recall Beacon, Sonic Pulse
   M .................. map          Esc / Tab ... menu         F11 ... fullscreen
   Controllers work too. Mouse works in all menus.
@@ -40,3 +42,9 @@ TIPS
   - ORE RUSH: sometimes one ore sells for double for a little while.
   - Sell the company in the Boardroom for shares: +5% money each, forever.
   - Come back every day for a daily bonus.
+  - BOSSES: King Snapjaw, the Crystal Golem, the Magma Wyrm and the Void
+    Leviathan sleep in big lairs (skulls on the map). Upgrade Torpedoes and
+    Hull, then wake them up. Beat one for a pile of cash and its pet.
+  - PETS: buy Mystery Eggs at the Supply Shop or beat bosses. Pets follow you,
+    zap critters and give bonuses. Level them up in the pause menu > Pets.
+  - The pause menu has Upgrades too, so you can upgrade from anywhere.
