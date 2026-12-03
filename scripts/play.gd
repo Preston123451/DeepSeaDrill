@@ -122,6 +122,9 @@ func step(d: float) -> void:
 		Sfx.play("ach")
 	if fight:
 		fight.step(d)
+	var regen := G.bonus("regen")
+	if regen > 0.0 and G.hp > 0.0 and G.hp < G.max_hp():
+		G.hp = minf(G.max_hp(), G.hp + regen * d)
 	if drilling:
 		_drill_step(d)
 		_hazards(d)
@@ -355,6 +358,9 @@ func finish_dig(x: int, y: int, quiet: bool = false) -> void:
 		if G.cargo_count() < G.cargo_cap():
 			G.cargo[v] = int(G.cargo.get(v, 0)) + 1
 			G.add_stat("ore")
+			if randf() < G.bonus("ore_luck") and G.cargo_count() < G.cargo_cap():
+				G.cargo[v] = int(G.cargo[v]) + 1
+				add_float(tc + Vector2(0, -10), "DOUBLE!", Color("ffe14d"))
 			add_float(tc, "+" + G.ORES[v].name, G.ORES[v].col)
 			Sfx.play("ore", 1.0 + 0.04 * G.ORE_ORDER.find(v))
 			for i in 6:
@@ -380,7 +386,7 @@ func finish_dig(x: int, y: int, quiet: bool = false) -> void:
 
 func open_chest(at: Vector2, l: int) -> void:
 	var scale: float = [12.0, 45.0, 160.0, 550.0, 2000.0, 6000.0, 15000.0, 40000.0][l]
-	var cash := roundf(scale * randf_range(20.0, 60.0) * G.share_mult())
+	var cash := roundf(scale * randf_range(20.0, 60.0) * G.share_mult() * (1.0 + G.bonus("loot")))
 	G.add_money(cash)
 	G.add_stat("chests")
 	add_float(at, "Treasure! +" + G.money_str(cash), Color("ffd23f"))
@@ -740,7 +746,7 @@ func _critters_step(d: float) -> void:
 				_part(c.p, Vector2(randf_range(-60, 60), randf_range(-60, 60)), info.col, 0.4, 2.0)
 	for c in critters:
 		if c.hp <= 0:
-			var loot := roundf(float(CRITTERS[c.type].loot) * randf_range(0.8, 1.4) * G.share_mult())
+			var loot := roundf(float(CRITTERS[c.type].loot) * randf_range(0.8, 1.4) * G.share_mult() * (1.0 + G.bonus("loot")))
 			G.add_money(loot)
 			G.add_stat("critters")
 			add_float(c.p, "+" + G.money_str(loot), Color("ffd23f"))

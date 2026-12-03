@@ -1,7 +1,7 @@
 extends Node
 ## Global state for Deep Sea Drill Co.: data tables, money, upgrades, rigs, saving and offline earnings.
 
-const VERSION := "1.1.0"
+const VERSION := "1.2.0"
 const TITLE := "Deep Sea Drill Co."
 const SAVE_PATH := "user://deepdrill_save.json"
 const BACKUP_PATH := "user://deepdrill_save.bak.json"
@@ -15,7 +15,7 @@ const H := 624
 const SURFACE := 8          # row of the HQ platform / water line
 const HQ_X := 100           # spawn column
 const PLAT_X0 := 83
-const PLAT_X1 := 117
+const PLAT_X1 := 121
 
 # ---------------------------------------------------------------- tiles
 const AIR := 0
@@ -101,6 +101,27 @@ const PETS := [
 	{"name": "Shardy", "kind": "golem", "b": "rig", "v": 0.05, "base": 200000.0, "col": Color("7fd8ff"), "desc": "Rigs earn %d%% more.", "how": "Beat the Crystal Golem (boss in the Crystal Caverns)."},
 	{"name": "Ember", "kind": "wyrm", "b": "hull", "v": 0.06, "base": 3000000.0, "col": Color("ff6a1a"), "desc": "Hull is %d%% tougher.", "how": "Beat the Magma Wyrm (boss in the Magma Belt)."},
 	{"name": "Levi", "kind": "levi", "b": "offline_cap", "v": 0.5, "base": 40000000.0, "col": Color("9b7bff"), "desc": "Rigs earn %.1f more hours while you're away.", "how": "Beat the Void Leviathan (boss in The Void)."},
+	{"name": "Shelly", "kind": "turtle", "b": "regen", "v": 0.4, "base": 8000.0, "price": 25000.0, "col": Color("4fd86a"), "desc": "Fixes %.1f hull every second.", "how": "Buy it at the Pet Shop."},
+	{"name": "Zippy", "kind": "seahorse", "b": "engine", "v": 0.04, "base": 80000.0, "price": 250000.0, "col": Color("3fd0ff"), "desc": "Drive and fly %d%% faster.", "how": "Buy it at the Pet Shop."},
+	{"name": "Digger", "kind": "mole", "b": "ore_luck", "v": 0.03, "base": 800000.0, "price": 2500000.0, "col": Color("b08a6a"), "desc": "%d%% chance to dig up double ore.", "how": "Buy it at the Pet Shop."},
+	{"name": "Lucky", "kind": "koi", "b": "loot", "v": 0.1, "base": 8000000.0, "price": 25000000.0, "col": Color("ff7a4d"), "desc": "Treasure and critter loot +%d%%.", "how": "Buy it at the Pet Shop."},
+	{"name": "Inky", "kind": "squid", "b": "cargo", "v": 1.0, "base": 6000.0, "col": Color("ff6bd6"), "desc": "Carry %d more ore.", "how": "Beat the Kraken (boss under the Seabed Sands)."},
+	{"name": "Bony", "kind": "bonedragon", "b": "fire_rate", "v": 0.05, "base": 1500000.0, "col": Color("e8e2d0"), "desc": "Torpedoes reload %d%% faster.", "how": "Beat the Bone Dragon (boss in the Fossil Deep)."},
+	{"name": "Sphinx", "kind": "sphinx", "b": "offline_eff", "v": 0.03, "base": 15000000.0, "col": Color("e8d18a"), "desc": "+%d%% offline earnings.", "how": "Beat the Temple Guardian (boss in the Lost City)."},
+	{"name": "Titan Jr.", "kind": "titan", "b": "all", "v": 0.03, "base": 400000000.0, "col": Color("ffb347"), "desc": "+%d%% money from everything.", "how": "Beat the Core Titan (final boss in the World Core)."},
+]
+const SHOP_PETS := [8, 9, 10, 11]
+
+## Hats for the pet that follows you (bought at the Pet Shop, yours forever).
+const HATS := [
+	{"name": "Flower", "price": 2000.0},
+	{"name": "Party Hat", "price": 8000.0},
+	{"name": "Cool Shades", "price": 30000.0},
+	{"name": "Top Hat", "price": 120000.0},
+	{"name": "Pirate Hat", "price": 600000.0},
+	{"name": "Viking Helmet", "price": 3000000.0},
+	{"name": "Crown", "price": 20000000.0},
+	{"name": "Halo", "price": 200000000.0},
 ]
 const PET_MAX := 10
 const EGG_PETS := [0, 1, 2, 3]
@@ -111,7 +132,14 @@ const BOSSES := [
 	{"name": "Crystal Golem", "row": 214, "hp": 600.0, "dmg": 22.0, "kind": "golem", "col": Color("7fd8ff"), "cash": 150000.0, "pet": 5, "r": 16.0},
 	{"name": "Magma Wyrm", "row": 366, "hp": 3500.0, "dmg": 45.0, "kind": "wyrm", "col": Color("ff6a1a"), "cash": 3000000.0, "pet": 6, "r": 11.0},
 	{"name": "Void Leviathan", "row": 562, "hp": 16000.0, "dmg": 90.0, "kind": "levi", "col": Color("9b7bff"), "cash": 60000000.0, "pet": 7, "r": 14.0},
+	{"name": "The Kraken", "row": 52, "hp": 45.0, "dmg": 6.0, "kind": "kraken", "col": Color("ff6bd6"), "cash": 3000.0, "pet": 12, "r": 14.0},
+	{"name": "Bone Dragon", "row": 305, "hp": 1500.0, "dmg": 32.0, "kind": "dragon", "col": Color("e8e2d0"), "cash": 700000.0, "pet": 13, "r": 12.0},
+	{"name": "Temple Guardian", "row": 492, "hp": 7000.0, "dmg": 65.0, "kind": "guardian", "col": Color("e8d18a"), "cash": 12000000.0, "pet": 14, "r": 16.0},
+	{"name": "Core Titan", "row": 600, "hp": 40000.0, "dmg": 130.0, "kind": "titan", "col": Color("ffb347"), "cash": 300000000.0, "pet": 15, "r": 20.0},
 ]
+## The order bosses are listed in menus (top of the world to the bottom).
+const BOSS_ORDER := [4, 0, 1, 5, 2, 6, 3, 7]
+const TROPHY_BONUS := 0.03
 
 const ITEMS := {
 	"dynamite": {"name": "Dynamite", "price": 150.0, "key": "1", "col": Color("ff4d4d"), "desc": "Blasts a big hole, even through boulders. Ore inside goes in your cargo."},
@@ -182,10 +210,14 @@ const ACH := [
 	["daily7", "Regular", "Reach a 7 day daily bonus streak."],
 	["maxdrill", "Drill Sergeant", "Max out your drill."],
 	["boss1", "Boss Fight", "Beat a boss."],
-	["boss4", "Monster Hunter", "Beat all 4 bosses in one company."],
+	["boss4", "Monster Hunter", "Beat 4 bosses in one company."],
 	["pet1", "Best Friend", "Get your first pet."],
-	["pet8", "Zookeeper", "Collect all 8 pets."],
+	["pet8", "Zookeeper", "Collect 8 pets."],
 	["petmax", "Super Pet", "Level a pet all the way to 10."],
+	["boss8", "Legend of the Deep", "Beat all 8 bosses in one company."],
+	["titan", "Titan Toppler", "Beat the Core Titan."],
+	["pet16", "Pet Paradise", "Collect all 16 pets."],
+	["hat1", "Fancy!", "Buy a hat for your pet."],
 ]
 
 const PAINTS := [
@@ -204,6 +236,8 @@ const PAINTS := [
 	{"name": "Starcore", "a": Color("fff7c2"), "b": Color("ff9a1a"), "ach": "heart"},
 	{"name": "Monster", "a": Color("9b7bff"), "b": Color("ff4d4d"), "ach": "boss4"},
 	{"name": "Pet Pal", "a": Color("ffb3d9"), "b": Color("7fd8ff"), "ach": "pet8"},
+	{"name": "Legend", "a": Color("1a1a24"), "b": Color("ffd23f"), "ach": "boss8"},
+	{"name": "Titanium", "a": Color("c8d6e5"), "b": Color("ffb347"), "ach": "titan"},
 ]
 
 const MINERS := [
@@ -248,6 +282,9 @@ var streak := 0
 var heart_touches := 0
 var pets := {}                # pet id (int) -> level
 var pet_active := -1          # the pet that follows you around
+var hats: Array = []          # hat ids you own
+var pet_hat := -1             # hat your pet is wearing
+var trophies: Array = []      # bosses you've ever beaten (forever: +3% money each)
 
 # this company
 var money := 0.0
@@ -431,9 +468,27 @@ func pet_level(i: int) -> int:
 func pet_bonus_str(i: int, lvl: int) -> String:
 	var p: Dictionary = PETS[i]
 	var v: float = float(p.v) * lvl
-	if str(p.desc).contains("%d"):
-		return str(p.desc) % int(round(v * 100.0))
-	return str(p.desc) % v
+	var d := str(p.desc)
+	if d.contains("%d%%"):
+		return d % int(round(v * 100.0))
+	if d.contains("%d"):
+		return d % int(round(v))
+	return d % v
+
+
+func buy_shop_pet(i: int) -> bool:
+	if pets.has(i) or not PETS[i].has("price") or not spend(float(PETS[i].price)):
+		return false
+	give_pet(i)
+	return true
+
+
+func buy_hat(h: int) -> bool:
+	if hats.has(h) or not spend(float(HATS[h].price)):
+		return false
+	hats.append(h)
+	pet_hat = h
+	return true
 
 
 func pet_cost(i: int) -> float:
@@ -523,7 +578,7 @@ func max_hp() -> float:
 
 
 func cargo_cap() -> int:
-	return 10 + 6 * (lv("cargo") - 1)
+	return 10 + 6 * (lv("cargo") - 1) + int(bonus("cargo"))
 
 
 func cargo_count() -> int:
@@ -556,15 +611,15 @@ func heat_resist() -> float:
 
 
 func speed() -> float:
-	return 70.0 + 10.0 * lv("engine")
+	return (70.0 + 10.0 * lv("engine")) * (1.0 + bonus("engine"))
 
 
 func thrust() -> float:
-	return 840.0 + 60.0 * lv("engine")
+	return (840.0 + 60.0 * lv("engine")) * (1.0 + bonus("engine"))
 
 
 func max_rise() -> float:
-	return 80.0 + 12.0 * lv("engine")
+	return (80.0 + 12.0 * lv("engine")) * (1.0 + bonus("engine"))
 
 
 func fuel_mult() -> float:
@@ -584,7 +639,7 @@ func dig_time(hard: int) -> float:
 
 
 func share_mult() -> float:
-	return 1.0 + 0.05 * shares
+	return (1.0 + 0.05 * shares) * (1.0 + TROPHY_BONUS * trophies.size()) * (1.0 + bonus("all"))
 
 
 func sell_mult() -> float:
@@ -837,10 +892,18 @@ func check_achievements() -> void:
 		unlock("boss1")
 	if bosses_done.size() >= 4:
 		unlock("boss4")
+	if bosses_done.size() >= BOSSES.size():
+		unlock("boss8")
+	if trophies.has(7):
+		unlock("titan")
+	if pets.size() >= 8:
+		unlock("pet8")
+	if hats.size() >= 1:
+		unlock("hat1")
 	if pets.size() >= 1:
 		unlock("pet1")
 	if pets.size() >= PETS.size():
-		unlock("pet8")
+		unlock("pet16")
 	for p in pets:
 		if int(pets[p]) >= PET_MAX:
 			unlock("petmax")
@@ -897,6 +960,9 @@ func new_game() -> void:
 	outposts_done = []
 	pets = {}
 	pet_active = -1
+	hats = []
+	pet_hat = -1
+	trophies = []
 	reset_run()
 	loaded = true
 	_last_tick = now()
@@ -959,6 +1025,7 @@ func to_dict() -> Dictionary:
 		"rigs": rigs, "fuel": fuel, "hp": hp, "cargo": c, "seed": seed_num, "outposts": outposts_done,
 		"miners": miners_done, "deepest": deepest, "playtime": playtime,
 		"pets": _pets_out(), "pet_active": pet_active, "bosses": bosses_done,
+		"hats": hats, "pet_hat": pet_hat, "trophies": trophies,
 	}
 	if world:
 		d["world"] = world.save_data()
@@ -1056,6 +1123,17 @@ func load_game() -> float:
 	bosses_done = []
 	for b in d.get("bosses", []):
 		bosses_done.append(int(b))
+	hats = []
+	for h in d.get("hats", []):
+		if int(h) >= 0 and int(h) < HATS.size():
+			hats.append(int(h))
+	pet_hat = int(d.get("pet_hat", -1))
+	if not hats.has(pet_hat):
+		pet_hat = -1
+	trophies = []
+	for b in d.get("trophies", bosses_done):
+		if not trophies.has(int(b)):
+			trophies.append(int(b))
 	fuel = clampf(float(d.get("fuel", max_fuel())), 0.0, max_fuel())
 	hp = clampf(float(d.get("hp", max_hp())), 1.0, max_hp())
 	loaded = true

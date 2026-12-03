@@ -42,9 +42,11 @@ TIPS
   - ORE RUSH: sometimes one ore sells for double for a little while.
   - Sell the company in the Boardroom for shares: +5% money each, forever.
   - Come back every day for a daily bonus.
-  - BOSSES: King Snapjaw, the Crystal Golem, the Magma Wyrm and the Void
-    Leviathan sleep in big lairs (skulls on the map). Upgrade Torpedoes and
-    Hull, then wake them up. Beat one for a pile of cash and its pet.
-  - PETS: buy Mystery Eggs at the Supply Shop or beat bosses. Pets follow you,
-    zap critters and give bonuses. Level them up in the pause menu > Pets.
+  - BOSSES: 8 bosses, one in every layer, sleep in big lairs (skulls on the
+    map): the Kraken, King Snapjaw, the Crystal Golem, the Bone Dragon, the
+    Magma Wyrm, the Temple Guardian, the Void Leviathan and the final boss,
+    the Core Titan. Beat one for cash, its pet and a trophy (+3% money forever).
+  - PETS: 16 pets. The PET SHOP (on the platform) sells Mystery Eggs, pets and
+    hats. Bosses give the rest. Pets follow you, zap critters and give
+    bonuses. Level them up in the pause menu > Pets.
   - The pause menu has Upgrades too, so you can upgrade from anywhere.

@@ -12,6 +12,7 @@ const BUILDINGS := [
 	{"id": "rigs", "name": "Rig Office", "x": 105, "col": Color("c9a66b")},
 	{"id": "museum", "name": "Museum", "x": 109, "col": Color("b4a7ff")},
 	{"id": "board", "name": "Boardroom", "x": 113, "col": Color("ffe14d")},
+	{"id": "pets", "name": "Pet Shop", "x": 117, "col": Color("ffb3d9")},
 ]
 
 const SHIP := [
@@ -498,6 +499,11 @@ func _place_lairs() -> void:
 			for m in miners:
 				if absi(m.x - cx) < 17 and absi(m.y - cy) < 10:
 					bad = true
+			if absi(cx - heart.x) < 34 and absi(cy - heart.y) < 18:
+				bad = true
+			for o in lairs:
+				if absi(int(o.cx) - cx) < 30 and absi(int(o.cy) - cy) < 14:
+					bad = true
 			if not bad:
 				break
 			cx = rng.randi_range(24, 176)
@@ -617,7 +623,8 @@ func save_data() -> Dictionary:
 		"seed": G.seed_num,
 		"tiles": Marshalls.raw_to_base64(tiles.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"seen": Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE)),
-		"lairs": true,
+		"lairs": lairs.size(),
+		"plat": G.PLAT_X1,
 	}
 
 
@@ -633,10 +640,16 @@ func load_data(d: Dictionary) -> bool:
 		return false
 	tiles = t2
 	seen = s2
-	if not d.get("lairs", false):
-		# a world from before bosses existed: dig their lairs in now
-		for l in lairs:
+	# worlds saved before some bosses existed: dig their lairs in now
+	var have = d.get("lairs", 0)
+	var n: int = (4 if have else 0) if typeof(have) == TYPE_BOOL else int(have)
+	for l in lairs:
+		if int(l.i) >= n:
 			carve_lair(l)
+	# the HQ platform got wider (Pet Shop)
+	for x in range(G.PLAT_X0, G.PLAT_X1 + 1):
+		if tiles[G.SURFACE * G.W + x] == G.AIR:
+			tiles[G.SURFACE * G.W + x] = G.PLATFORM
 	_build_map()
 	return true
 
@@ -847,6 +860,10 @@ func _icon(id: String, c: Vector2, col: Color) -> void:
 			draw_rect(Rect2(c.x - 4, c.y - 2, 8, 5), Color("ffe14d"))
 		"lift":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, 4), c + Vector2(-3, 0), c + Vector2(3, 0)]), Color("8fd3ff"))
+		"pets":
+			draw_circle(c + Vector2(0, 1.5), 2.5, Color("ff6bd6"))
+			for k in 3:
+				draw_circle(c + Vector2(-3 + k * 3, -2.5), 1.2, Color("ff6bd6"))
 
 
 func _draw_outposts() -> void:

@@ -54,7 +54,7 @@ func fire() -> void:
 	if play._pressed("down") and not play.on_ground:
 		dir = Vector2(0, 1)
 	torps.append({"p": play.pos + dir * 8.0, "v": dir * 330.0 + Vector2(play.vel.x * 0.3, 0), "l": 1.1})
-	fire_cd = 0.3
+	fire_cd = 0.3 / (1.0 + G.bonus("fire_rate"))
 	play._use_fuel(0.08)
 	play.vel -= dir * 18.0
 	Sfx.play("shoot", randf_range(0.95, 1.1))
@@ -120,10 +120,10 @@ func _spawn_boss(i: int) -> void:
 	var b: Dictionary = G.BOSSES[i]
 	var hp: float = float(b.hp)
 	boss = {"i": i, "p": _home(i), "v": Vector2.ZERO, "hp": hp, "max": hp, "state": "sleep", "st": 0.0, "cd": 2.0,
-		"hurt": 0.0, "stun": 0.0, "face": -1, "ccd": 0.0, "away": 0.0, "segs": [], "trail": [], "atk": "", "n": 0}
+		"hurt": 0.0, "stun": 0.0, "face": -1, "ccd": 0.0, "away": 0.0, "segs": [], "trail": [], "atk": "", "n": 0, "hide": false}
 	Sfx.prebuild("boss")
-	if b.kind == "wyrm" or b.kind == "levi":
-		var n := 9 if b.kind == "wyrm" else 12
+	if SNAKES.has(b.kind):
+		var n: int = {"wyrm": 9, "levi": 12, "dragon": 10}[b.kind]
 		for k in n:
 			boss.segs.append(boss.p + Vector2(k * 8, 0))
 
@@ -184,14 +184,14 @@ func _boss_step(d: float) -> void:
 		_contact()
 		return
 	var rage := 1.35 if boss.hp < boss.max * 0.5 else 1.0
+	if info.kind == "titan" and boss.hp < boss.max * 0.25:
+		rage = 1.65
 	boss.st += d
 	match info.kind:
 		"crab":
 			_crab(d, rage)
-		"golem":
-			_golem(d, rage)
 		_:
-			_snake(d, rage, info.kind == "levi")
+			_mover(d, rage, info.kind)
 	var bb := _bounds(i)
 	boss.p.x = clampf(boss.p.x, bb.position.x, bb.end.x)
 	boss.p.y = clampf(boss.p.y, bb.position.y, bb.end.y)
@@ -261,84 +261,112 @@ func _crab(d: float, rage: float) -> void:
 		boss.v.y = 0.0
 
 
-func _golem(d: float, rage: float) -> void:
+const POOLS := {
+	"golem": ["slam", "shoot", "summon", "slam"],
+	"kraken": ["ink", "charge", "summon", "ink"],
+	"guardian": ["teleport", "ring", "summon", "shoot", "teleport"],
+	"titan": ["slam", "rain", "ring", "fire", "summon", "charge"],
+	"wyrm": ["fire", "charge", "rain"],
+	"levi": ["ring", "charge", "fire", "summon"],
+	"dragon": ["fire", "charge", "rain", "ring"],
+}
+const MINIONS := {"golem": "bat", "kraken": "crab", "guardian": "drone", "titan": "wisp", "levi": "wisp", "wyrm": "slug", "dragon": "beetle"}
+const SNAKES := ["wyrm", "levi", "dragon"]
+
+
+## Floating bosses (golem, kraken, guardian, titan) and snake bosses (wyrm, leviathan, dragon).
+func _mover(d: float, rage: float, kind: String) -> void:
+	var snake: bool = SNAKES.has(kind)
 	match boss.state:
 		"idle":
-			var want := Vector2(play.pos.x, play.pos.y - 56.0)
-			boss.v = boss.v.lerp((want - boss.p).limit_length(60.0 * rage), d * 2.0)
+			if snake:
+				var ang: float = t * (0.9 if kind == "levi" else 1.2)
+				var want: Vector2 = play.pos + Vector2(cos(ang) * 90.0, sin(ang * 1.3) * 50.0 - 20.0)
+				boss.v = boss.v.lerp((want - boss.p).limit_length((70.0 if kind == "levi" else 90.0) * rage), d * 2.0)
+				boss.face = 1 if boss.v.x > 0 else -1
+			else:
+				var hover := {"golem": 56.0, "kraken": 40.0, "guardian": 70.0, "titan": 60.0}
+				var spd := {"golem": 60.0, "kraken": 55.0, "guardian": 45.0, "titan": 50.0}
+				var want := Vector2(play.pos.x + sin(t * 0.8) * 40.0, play.pos.y - float(hover.get(kind, 56.0)))
+				boss.v = boss.v.lerp((want - boss.p).limit_length(float(spd.get(kind, 60.0)) * rage), d * 2.0)
+				boss.face = 1 if play.pos.x > boss.p.x else -1
 			boss.p += boss.v * d
-			boss.face = 1 if play.pos.x > boss.p.x else -1
 			if _attack_ready(d, rage):
-				_go("tele", ["slam", "shoot", "summon", "slam"][randi() % 4])
+				var pool: Array = POOLS[kind]
+				_go("tele", pool[randi() % pool.size()])
 		"tele":
-			boss.v = Vector2.ZERO
-			if boss.st > 0.55:
-				match boss.atk:
-					"slam":
-						boss.v = Vector2(0, 420.0)
-						_go("act")
-					"shoot":
-						_spread(5 if rage > 1.0 else 3, 0.25, 170.0, 1.0)
-						_end_attack(1.5)
-					"summon":
-						for k in 2:
-							play.spawn_critter("bat", boss.p + Vector2(-20 + k * 40, 0))
-						_end_attack(2.2)
-		"act":
+			boss.v = boss.v.lerp(Vector2.ZERO, d * 6.0)
 			boss.p += boss.v * d
-			var bb := _bounds(boss.i)
+			if boss.st > (0.6 if snake else 0.55):
+				_launch(rage, kind)
+		"act":
+			_act(d, rage, kind)
+
+
+func _launch(rage: float, kind: String) -> void:
+	var angry := rage > 1.0
+	match boss.atk:
+		"slam":
+			boss.v = Vector2(0, 420.0)
+			_go("act")
+		"shoot":
+			_spread(5 if angry else 3, 0.25, 170.0, 1.0)
+			_end_attack(1.5)
+		"ink":
+			_spread(7 if angry else 5, 0.3, 135.0, 1.0, Color("3a1a4a"))
+			_end_attack(1.5)
+		"fire":
+			_spread(7 if angry else 5, 0.22, 165.0, 1.0)
+			_end_attack(1.4)
+		"ring":
+			_ring(16 if angry else 12, 130.0, 1.0)
+			_end_attack(1.6)
+		"summon":
+			var m: String = MINIONS.get(kind, "bat")
+			for k in (3 if angry else 2):
+				play.spawn_critter(m, boss.p + Vector2(-30 + k * 30, 0))
+			_end_attack(2.2)
+		"charge":
+			boss.v = _to_player() * 300.0 * rage
+			_go("act")
+		"rain":
+			boss.n = 0
+			_go("act")
+		"teleport":
+			boss.hide = true
+			Sfx.play("warp", 0.8)
+			_go("act")
+
+
+func _act(d: float, rage: float, kind: String) -> void:
+	var bb := _bounds(boss.i)
+	match boss.atk:
+		"slam":
+			boss.p += boss.v * d
 			if boss.p.y >= bb.end.y - 10.0:
 				play.shake = 0.8
 				Sfx.play("boom", 1.2)
 				_ring(12 if rage > 1.0 else 8, 140.0, 1.0)
 				_end_attack(1.5)
-
-
-func _snake(d: float, rage: float, levi: bool) -> void:
-	match boss.state:
-		"idle":
-			var ang: float = t * (0.9 if levi else 1.2)
-			var want: Vector2 = play.pos + Vector2(cos(ang) * 90.0, sin(ang * 1.3) * 50.0 - 20.0)
-			boss.v = boss.v.lerp((want - boss.p).limit_length((70.0 if levi else 90.0) * rage), d * 2.0)
+		"charge":
 			boss.p += boss.v * d
-			boss.face = 1 if boss.v.x > 0 else -1
-			if _attack_ready(d, rage):
-				var pool := ["fire", "charge", "rain"] if not levi else ["ring", "charge", "fire", "summon"]
-				_go("tele", pool[randi() % pool.size()])
-		"tele":
-			boss.v = boss.v.lerp(Vector2.ZERO, d * 6.0)
-			boss.p += boss.v * d
+			if boss.st > 0.75:
+				_end_attack(1.2)
+		"rain":
+			boss.v = boss.v.lerp(Vector2.ZERO, d * 4.0)
+			if boss.st > 0.15 * boss.n:
+				boss.n += 1
+				_shot(Vector2(randf_range(bb.position.x, bb.end.x), bb.position.y + 4.0), Vector2(randf_range(-20, 20), 150.0), 1.0, 5.0, 0.0)
+			if boss.n >= (10 if rage > 1.0 else 7):
+				_end_attack(1.5)
+		"teleport":
 			if boss.st > 0.6:
-				match boss.atk:
-					"fire":
-						_spread(7 if rage > 1.0 else 5, 0.22, 165.0, 1.0)
-						_end_attack(1.4)
-					"charge":
-						boss.v = _to_player() * 300.0 * rage
-						_go("act")
-					"rain":
-						boss.n = 0
-						_go("act")
-					"ring":
-						_ring(16 if rage > 1.0 else 12, 130.0, 1.0)
-						_end_attack(1.6)
-					"summon":
-						for k in 2:
-							play.spawn_critter("wisp", boss.p + Vector2(-24 + k * 48, 0))
-						_end_attack(2.0)
-		"act":
-			if boss.atk == "charge":
-				boss.p += boss.v * d
-				if boss.st > 0.75:
-					_end_attack(1.2)
-			elif boss.atk == "rain":
-				boss.v = boss.v.lerp(Vector2.ZERO, d * 4.0)
-				if boss.st > 0.15 * boss.n:
-					boss.n += 1
-					var bb := _bounds(boss.i)
-					_shot(Vector2(randf_range(bb.position.x, bb.end.x), bb.position.y + 4.0), Vector2(randf_range(-20, 20), 150.0), 1.0, 5.0, 0.0)
-				if boss.n >= (10 if rage > 1.0 else 7):
-					_end_attack(1.5)
+				var side := -1.0 if randf() < 0.5 else 1.0
+				boss.p = play.pos + Vector2(side * 90.0, -50.0)
+				boss.v = Vector2.ZERO
+				boss.hide = false
+				_ring(10 if rage > 1.0 else 7, 120.0, 1.0)
+				_end_attack(1.3)
 
 
 func _end_attack(cd: float) -> void:
@@ -353,7 +381,7 @@ func _at_wall() -> bool:
 
 func _follow_segs() -> void:
 	var prev: Vector2 = boss.p
-	var gap := 9.0 if G.BOSSES[boss.i].kind == "wyrm" else 11.0
+	var gap := 11.0 if G.BOSSES[boss.i].kind == "levi" else 9.0
 	for k in boss.segs.size():
 		var s: Vector2 = boss.segs[k]
 		var to := s - prev
@@ -364,6 +392,8 @@ func _follow_segs() -> void:
 
 
 func _boss_hit(p: Vector2, extra: float) -> bool:
+	if boss.get("hide", false):
+		return false
 	var r: float = G.BOSSES[boss.i].r
 	if p.distance_to(boss.p) < r + extra:
 		return true
@@ -384,7 +414,7 @@ func _contact() -> void:
 
 
 func hurt_boss(v: float) -> void:
-	if not boss_active() or boss.state == "dead":
+	if not boss_active() or boss.state == "dead" or boss.get("hide", false):
 		return
 	boss.hp -= v
 	boss.hurt = 1.0
@@ -409,6 +439,9 @@ func _defeated(i: int) -> void:
 	boss = {}
 	G.bosses_done.append(i)
 	G.add_stat("bosses")
+	var new_trophy := not G.trophies.has(i)
+	if new_trophy:
+		G.trophies.append(i)
 	var cash := roundf(float(info.cash) * G.share_mult())
 	G.add_money(cash)
 	play.explode(at, 1, 0.0)
@@ -423,22 +456,26 @@ func _defeated(i: int) -> void:
 	elif G.pet_level(pet) < G.PET_MAX:
 		G.pets[pet] = G.pet_level(pet) + 1
 		lines.append("%s got stronger: now Lv %d!" % [pet_name, G.pet_level(pet)])
+	if new_trophy:
+		lines.append("New trophy in the Museum: +%d%% money forever!" % int(G.TROPHY_BONUS * 100))
+	if i == 7:
+		lines.append("You beat the FINAL BOSS. You are a legend of the deep!")
 	lines.append("It'll be back if you sell the company.")
 	G.ui.popup("BOSS DEFEATED!", lines, Color("ffb347"))
 	G.check_achievements()
 	G.save_game()
 
 
-func _shot(p: Vector2, v: Vector2, life: float, r: float, g: float) -> void:
+func _shot(p: Vector2, v: Vector2, life: float, r: float, g: float, col = null) -> void:
 	var info: Dictionary = G.BOSSES[boss.i]
-	shots.append({"p": p, "v": v, "l": life * 3.0, "dmg": float(info.dmg) * 0.6, "col": info.col.lightened(0.3), "r": r, "g": g})
+	shots.append({"p": p, "v": v, "l": life * 3.0, "dmg": float(info.dmg) * 0.6, "col": col if col != null else info.col.lightened(0.3), "r": r, "g": g})
 
 
-func _spread(n: int, step_a: float, speed: float, life: float) -> void:
+func _spread(n: int, step_a: float, speed: float, life: float, col = null) -> void:
 	var base := _to_player().angle()
 	for k in n:
 		var a := base + (k - (n - 1) / 2.0) * step_a
-		_shot(boss.p, Vector2(cos(a), sin(a)) * speed, life, 4.0, 0.0)
+		_shot(boss.p, Vector2(cos(a), sin(a)) * speed, life, 4.0, 0.0, col)
 	Sfx.play("shoot", 0.6)
 
 
@@ -571,6 +608,11 @@ func _draw_boss() -> void:
 		col = col.lerp(Color.BLACK, clampf(boss.st / 1.6, 0.0, 0.8))
 	var f := float(boss.face)
 	var dark := col.darkened(0.4)
+	if boss.get("hide", false):
+		for k in 6:
+			var a := t * 6.0 + k * TAU / 6.0
+			draw_circle(p + Vector2(cos(a), sin(a)) * (10.0 + boss.st * 30.0), 2.0, Color(info.col.r, info.col.g, info.col.b, 0.6))
+		return
 	if boss.state != "sleep":
 		draw_texture_rect(Art.glow(), Rect2(p - Vector2(40, 40), Vector2(80, 80)), false, Color(info.col.r, info.col.g, info.col.b, 0.25))
 	match info.kind:
@@ -596,9 +638,47 @@ func _draw_boss() -> void:
 				draw_circle(Vector2(p.x + s * 6, p.y - 15), 3.0, Color.WHITE)
 				draw_circle(Vector2(p.x + s * 6 + f, p.y - 15), 1.5, Color.BLACK)
 			draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7, p.y - 19), Vector2(p.x - 7, p.y - 25), Vector2(p.x - 3.5, p.y - 21), Vector2(p.x, p.y - 27), Vector2(p.x + 3.5, p.y - 21), Vector2(p.x + 7, p.y - 25), Vector2(p.x + 7, p.y - 19)]), Color("ffd23f"))
-		"golem":
+		"kraken":
+			var q := p + Vector2(0, sin(t * 2.0) * 3.0)
+			for k in 6:
+				var x0 := -12.0 + k * 4.8
+				var pts := PackedVector2Array()
+				for j in 6:
+					pts.append(q + Vector2(x0 + sin(t * 4.0 + k + j * 0.8) * (2.0 + j), 6.0 + j * 4.0))
+				draw_polyline(pts, dark if k % 2 == 0 else col.darkened(0.2), 3.0)
+			draw_circle(q, 14.0, col)
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-14, -2), q + Vector2(0, -30), q + Vector2(14, -2)]), col)
+			draw_circle(q + Vector2(0, -6), 9.0, col.lightened(0.2))
+			for k in 5:
+				draw_circle(q + Vector2(-8 + k * 4, -18 + absi(k - 2) * 3), 1.5, col.lightened(0.5))
+			for sd in [-1.0, 1.0]:
+				draw_circle(q + Vector2(sd * 6, 0), 4.0, Color.WHITE)
+				draw_circle(q + Vector2(sd * 6 + f, 1), 2.0, Color.BLACK)
+		"guardian":
+			var q := p + Vector2(0, sin(t * 1.5) * 3.0)
+			draw_texture_rect(Art.glow(), Rect2(q - Vector2(30, 30), Vector2(60, 60)), false, Color(1, 0.85, 0.4, 0.3))
+			# headdress
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-18, -6), q + Vector2(-12, -24), q + Vector2(12, -24), q + Vector2(18, -6), q + Vector2(14, 16), q + Vector2(-14, 16)]), Color("2f6f73"))
+			for k in 4:
+				draw_line(q + Vector2(-16 + k * 2, -2 + k * 5), q + Vector2(16 - k * 2, -2 + k * 5), col, 2.0)
+			draw_rect(Rect2(q.x - 10, q.y - 20, 20, 26), col)
+			draw_rect(Rect2(q.x - 10, q.y - 20, 20, 4), col.lightened(0.3))
+			var glow_c := Color("3fd0ff") if boss.state != "sleep" else Color("335566")
+			draw_rect(Rect2(q.x - 7, q.y - 12, 5, 3), glow_c)
+			draw_rect(Rect2(q.x + 2, q.y - 12, 5, 3), glow_c)
+			draw_rect(Rect2(q.x - 2, q.y - 4, 4, 9), Color("2f6f73"))
+			draw_circle(q + Vector2(0, -24), 3.0, Color("ff4d4d"))
+			for sd in [-1.0, 1.0]:
+				var hand := q + Vector2(sd * 26, 4 + sin(t * 3.0 + sd) * 4.0)
+				draw_rect(Rect2(hand.x - 5, hand.y - 5, 10, 10), col.darkened(0.2))
+				draw_circle(hand, 2.5, Color("3fd0ff"))
+		"golem", "titan":
+			var big := 1.0 if info.kind == "golem" else 1.45
 			var bob := sin(t * 2.0) * 2.0
 			var q := p + Vector2(0, bob)
+			if info.kind == "titan":
+				draw_set_transform(q, 0.0, Vector2(big, big))
+				q = Vector2.ZERO
 			for s in [-1.0, 1.0]:
 				var hand := q + Vector2(s * 24, 6 + sin(t * 3.0 + s) * 3.0)
 				draw_colored_polygon(PackedVector2Array([hand + Vector2(-5, -5), hand + Vector2(5, -5), hand + Vector2(6, 4), hand + Vector2(-6, 4)]), dark)
@@ -610,14 +690,24 @@ func _draw_boss() -> void:
 			draw_rect(Rect2(q.x - 8, q.y - 4, 5, 3), eye_c)
 			draw_rect(Rect2(q.x + 3, q.y - 4, 5, 3), eye_c)
 			draw_line(q + Vector2(-6, 6), q + Vector2(6, 6), Color("123047"), 2.0)
-		"wyrm", "levi":
+			if info.kind == "titan":
+				draw_circle(q + Vector2(0, 4), 4.0 + sin(t * 6.0), Color("fff7c2"))
+				for k in 4:
+					var a := t + k * TAU / 4.0
+					draw_line(q + Vector2(cos(a), sin(a)) * 6.0, q + Vector2(cos(a), sin(a)) * 13.0, Color(1, 0.8, 0.3, 0.8), 1.5)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"wyrm", "levi", "dragon":
 			var levi: bool = info.kind == "levi"
+			var bones: bool = info.kind == "dragon"
 			var r: float = info.r
 			for k in range(boss.segs.size() - 1, -1, -1):
 				var s: Vector2 = boss.segs[k]
 				var rr := r * (0.85 - 0.04 * k)
 				draw_circle(s, rr, dark if k % 2 == 0 else col.darkened(0.25))
-				if levi:
+				if bones:
+					draw_line(s + Vector2(0, -rr - 3), s + Vector2(0, rr + 3), col.lightened(0.2), 2.0)
+					draw_circle(s, rr * 0.45, Color("2a2420"))
+				elif levi:
 					draw_circle(s + Vector2(0, rr * 0.4), rr * 0.5, col.lightened(0.3))
 				elif k % 2 == 0:
 					draw_colored_polygon(PackedVector2Array([s + Vector2(-3, -rr + 1), s + Vector2(0, -rr - 5), s + Vector2(3, -rr + 1)]), Color("ffd23f"))

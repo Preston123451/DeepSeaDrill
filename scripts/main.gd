@@ -111,6 +111,7 @@ func to_title() -> void:
 		G.paint = int(d.get("paint", 0))
 		G.lifetime = float(d.get("lifetime", 0.0))
 		G.pet_active = int(d.get("pet_active", -1))
+		G.pet_hat = int(d.get("pet_hat", -1))
 	ui.show_title()
 	Sfx.want("surface")
 
@@ -318,13 +319,14 @@ func _tour(n: int) -> void:
 				G.settings.touch = 1
 				var m: Vector2i = world.miners[1]
 				_tour_at(m.x - 1, m.y)
-			14, 15, 16, 17:
-				var bi := n - 14
+			14, 15, 16, 17, 21, 22, 23, 24:
+				var bi := n - 14 if n < 21 else n - 17
 				var l: Dictionary = world.lairs[bi]
 				G.up["torpedo"] = 6
 				for k in G.PETS.size():
 					G.pets[k] = 3
-				G.pet_active = [0, 2, 4, 7][bi]
+				G.pet_active = [0, 2, 4, 7, 12, 13, 14, 15][bi]
+				G.pet_hat = bi % G.HATS.size()
 				world.reveal(int(l.cx), int(l.cy), 14)
 				play.teleport(Vector2(int(l.cx) * 16 + 8 - 110, (int(l.cy) + 5) * 16 - 6.51))
 				play.facing = 1
@@ -340,6 +342,18 @@ func _tour(n: int) -> void:
 					G.pets[k] = 2 + k
 				G.pet_active = 4
 				ui.open("Pets", ui._pet_rows)
+			25:
+				G.pets[8] = 2
+				G.hats = [0, 1, 2]
+				G.pet_hat = 1
+				G.pet_active = 8
+				ui.open_building("pets")
+			26:
+				G.pets[11] = 4
+				G.pet_active = 11
+				G.pet_hat = 6
+				play.pos.x = 116 * 16
+				play.snap_cam()
 			19, 20:
 				G.settings.mobile = 1
 				G.settings.touch = 1

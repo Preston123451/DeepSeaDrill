@@ -529,12 +529,12 @@ func _help_rows() -> Array:
 		["Rigs", "R builds a rig where you stand (needs a Rig Kit). Deeper = more money."],
 		["Service", "Visit a rig and press E: instant cash and 2x speed for 5 minutes."],
 		["Torpedoes", "F (or FIRE on touch) shoots torpedoes. Hold Down in the air to shoot down."],
-		["Bosses", "4 bosses sleep in lairs (skulls on the map). Beat them for big cash and a pet!"],
-		["Pets", "Pets follow you, zap critters and give bonuses. Get eggs at the Supply Shop."],
+		["Bosses", "8 bosses sleep in lairs (skulls on the map), one in every layer. Beat them for cash, a pet and a trophy!"],
+		["Pets", "Pets follow you, zap critters and give bonuses. Eggs, pets and hats are at the Pet Shop."],
 		["Upgrade", "Pause menu > Upgrades works anywhere. Pets level up in Pause > Pets."],
 		["Items", "1 Dynamite  2 Repair  3 Fuel Can  4 Recall Beacon  5 Sonic Pulse"],
 		["Map", "M shows everywhere you've been."],
-		["Explore", "Find 12 artifacts, 8 stranded miners, 4 broken outposts and 4 bosses."],
+		["Explore", "Find 12 artifacts, 8 stranded miners, 4 broken outposts and 8 bosses."],
 		["Phones", "Settings > Mobile mode gives bigger buttons and menus."],
 		["Danger", "Long falls, gas pockets, lava, heat and critters hurt your hull."],
 		["Shares", "Sell your company in the Boardroom for shares: +5% money each, forever."],
@@ -572,7 +572,8 @@ func _stats_rows() -> Array:
 		_info("Chests opened", str(int(G.stat("chests")))),
 		_info("Critters bumped", str(int(G.stat("critters")))),
 		_info("Miners rescued (this company)", "%d/8" % G.miners_done.size()),
-		_info("Bosses beaten (this company)", "%d/4" % G.bosses_done.size()),
+		_info("Bosses beaten (this company)", "%d/%d" % [G.bosses_done.size(), G.BOSSES.size()]),
+		_info("Boss trophies", "%d/%d" % [G.trophies.size(), G.BOSSES.size()]),
 		_info("Pets", "%d/%d" % [G.pets.size(), G.PETS.size()]),
 		_info("Artifacts", "%d/12" % G.artifacts.size()),
 		_info("Rigs built (all time)", str(int(G.stat("rigs_built")))),
@@ -603,6 +604,8 @@ func open_building(id: String) -> void:
 			open("Boardroom", _board_rows)
 		"lift":
 			open("Lift", _lift_rows.bind(-1))
+		"pets":
+			open("Pet Shop", _petshop_rows)
 
 
 func _fuel_rows() -> Array:
@@ -741,17 +744,7 @@ func _supply_rows() -> Array:
 			if ok:
 				G.items[k] = int(G.items.get(k, 0)) + 1
 			_buy_fx(ok), G.money >= price, it.col))
-	rows.append(_hdr("Pets"))
-	var pool := G.egg_pool()
-	if pool.is_empty():
-		rows.append(_info("   You've hatched every egg pet! Bosses have the rest.", "", Color("7d8ca3")))
-	else:
-		var ep := G.egg_price()
-		rows.append(_btn("Mystery Egg", G.money_str(ep), "Hatches a pet you don't have yet (%d left in eggs). Pets give bonuses and zap critters!" % pool.size(), func():
-			var ok := G.spend(ep)
-			_buy_fx(ok)
-			if ok:
-				pet_hatched(G.hatch_egg(), "The egg wobbles... and hatches!"), G.money >= ep, Color("ffb3d9")))
+	rows.append(_info("Pet eggs, pets and hats: see the Pet Shop next door!", "", Color("ffb3d9")))
 	rows.append(_hdr("Rigs"))
 	var full := G.rigs.size() + G.rig_kits >= G.max_rigs()
 	var kp := G.rig_kit_price()
@@ -806,6 +799,53 @@ func pet_hatched(i: int, msg: String) -> void:
 	G.save_game()
 
 
+func _petshop_rows() -> Array:
+	var rows := [_hdr("Eggs")]
+	var pool := G.egg_pool()
+	if pool.is_empty():
+		rows.append(_info("   You've hatched every egg pet!", "", Color("7d8ca3")))
+	else:
+		var ep := G.egg_price()
+		rows.append(_btn("Mystery Egg", G.money_str(ep), "Hatches a pet you don't have yet (%d left in eggs). Pets give bonuses and zap critters!" % pool.size(), func():
+			var ok := G.spend(ep)
+			_buy_fx(ok)
+			if ok:
+				pet_hatched(G.hatch_egg(), "The egg wobbles... and hatches!"), G.money >= ep, Color("ffb3d9")))
+	rows.append(_hdr("Pets for sale"))
+	for i in G.SHOP_PETS:
+		var p: Dictionary = G.PETS[i]
+		if G.pets.has(i):
+			rows.append(_info("   %s  (yours, Lv %d)" % [p.name, G.pet_level(i)], "OWNED", p.col))
+			continue
+		var price: float = p.price
+		rows.append(_btn("%s the %s" % [p.name, {"turtle": "Turtle", "seahorse": "Seahorse", "mole": "Mole", "koi": "Koi"}.get(p.kind, "Pet")], G.money_str(price), p.name + ": " + G.pet_bonus_str(i, 1) + "  (gets better every level)", func():
+			var ok := G.buy_shop_pet(i)
+			_buy_fx(ok)
+			if ok:
+				pet_hatched(i, "%s is coming home with you!" % p.name), G.money >= price, p.col))
+	rows.append(_hdr("Hats (for the pet that follows you)"))
+	rows.append(_btn("   No hat", "ON" if G.pet_hat < 0 else "", "", func():
+		G.pet_hat = -1
+		Sfx.play("click")))
+	for h in G.HATS.size():
+		var hat: Dictionary = G.HATS[h]
+		if G.hats.has(h):
+			rows.append(_btn("   " + hat.name, "ON" if G.pet_hat == h else "wear", "", func():
+				G.pet_hat = h
+				Sfx.play("hatch"), true, Color("ffe14d")))
+		else:
+			var hp: float = hat.price
+			rows.append(_btn("   " + hat.name, G.money_str(hp), "Just for looks. Your pet will love it!", func():
+				var ok := G.buy_hat(h)
+				_buy_fx(ok)
+				if ok:
+					toast("Your pet put on the %s!" % hat.name, Color("ffb3d9"))
+					G.check_achievements(), G.money >= hp))
+	rows.append(_hdr(""))
+	rows.append(_btn("Your pets (level up)", "%d/%d" % [G.pets.size(), G.PETS.size()], "", func(): open("Pets", _pet_rows), true, Color("ffb3d9")))
+	return rows
+
+
 func _pet_rows() -> Array:
 	var rows := [_info("Pets owned", "%d / %d" % [G.pets.size(), G.PETS.size()], Color("ffb3d9")),
 		_info("All your pets give their bonus. One follows you and zaps.", "", Color("7d8ca3"))]
@@ -835,6 +875,13 @@ func _pet_rows() -> Array:
 
 func _museum_rows() -> Array:
 	var rows := [_info("Artifacts found", "%d / 12" % G.artifacts.size(), Color("ff6bd6"))]
+	rows.append(_hdr("Boss trophies  (+%d%% money each, forever)" % int(G.TROPHY_BONUS * 100)))
+	for i in G.BOSS_ORDER:
+		var b: Dictionary = G.BOSSES[i]
+		var got := G.trophies.has(i)
+		var lname: String = G.LAYERS[G.layer_of(int(b.row))].name
+		rows.append({"t": ("   " + b.name + " trophy") if got else "   ??? trophy", "r": "BEATEN" if got else "", "d": ("Beaten! Its lair is in the %s." % lname) if got else "Beat the boss in the %s." % lname, "f": func(): pass, "c": b.col if got else Color("7d8ca3")})
+	rows.append(_hdr("Artifacts"))
 	for i in G.ARTIFACTS.size():
 		var a: Dictionary = G.ARTIFACTS[i]
 		if G.artifacts.has(i):

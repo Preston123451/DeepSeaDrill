@@ -275,7 +275,7 @@ func test_save_load() -> void:
 func test_menus() -> void:
 	var ui = G.ui
 	G.money = 1e12
-	var builders := ["fuel", "sell", "garage", "supply", "rigs", "museum", "board", "lift"]
+	var builders := ["fuel", "sell", "garage", "supply", "rigs", "museum", "board", "lift", "pets"]
 	for b in builders:
 		ui.open_building(b)
 		ok(ui.menu != null and ui.rows_cache.size() > 0, "menu %s opens with rows" % b)
@@ -377,7 +377,7 @@ func test_lairs_gen() -> void:
 	var bad := 0
 	for k in 12:
 		w.generate(5000 + k * 7919)
-		if w.lairs.size() != 4 or w.artifacts.size() + G.artifacts.size() < 12:
+		if w.lairs.size() != G.BOSSES.size() or w.artifacts.size() + G.artifacts.size() < 12:
 			bad += 1
 			continue
 		for l in w.lairs:
@@ -396,7 +396,7 @@ func test_lairs_gen() -> void:
 				if r.has_point(Vector2(m.x * 16 + 8, m.y * 16 + 8)):
 					bad += 1
 					print("    miner inside lair %d (seed %d)" % [int(l.i), 5000 + k * 7919])
-	ok(bad == 0, "boss lairs: 4 per world, clear of artifacts/outposts/miners over 12 seeds (%d problems)" % bad)
+	ok(bad == 0, "boss lairs: 8 per world, clear of artifacts/outposts/miners over 12 seeds (%d problems)" % bad)
 	# older saves (no lairs yet) get their lairs dug in on load
 	G.seed_num = 4242
 	w.generate(G.seed_num)
@@ -405,6 +405,15 @@ func test_lairs_gen() -> void:
 	var d: Dictionary = w.save_data()
 	d.erase("lairs")
 	ok(w.load_data(d) and w.get_t(int(l0.cx), int(l0.cy)) == G.AIR, "old worlds get boss lairs when loaded")
+	# a v1.1 save had the first 4 lairs ("lairs": true): only the new ones get dug in
+	var l5: Dictionary = w.lairs[5]
+	w.set_t(int(l0.cx), int(l0.cy), G.DIRT)
+	w.set_t(int(l5.cx), int(l5.cy), G.DIRT)
+	w.set_t(119, G.SURFACE, G.AIR)
+	d = w.save_data()
+	d["lairs"] = true
+	ok(w.load_data(d) and w.get_t(int(l0.cx), int(l0.cy)) == G.DIRT and w.get_t(int(l5.cx), int(l5.cy)) == G.AIR, "v1.1 worlds get only the new lairs")
+	ok(w.get_t(119, G.SURFACE) == G.PLATFORM, "old worlds get the wider HQ platform")
 	d = w.save_data()
 	w.set_t(int(l0.cx), int(l0.cy), G.DIRT)
 	d = w.save_data()
@@ -468,7 +477,9 @@ func test_bosses_pets() -> void:
 		sim(0.5)
 		ok(not f.boss_active(), "beaten bosses stay beaten")
 	G.check_achievements()
-	ok(G.has_ach("boss1") and G.has_ach("boss4") and G.has_ach("pet1"), "boss + pet achievements")
+	ok(G.has_ach("boss1") and G.has_ach("boss4") and G.has_ach("boss8") and G.has_ach("titan") and G.has_ach("pet1"), "boss + pet achievements")
+	ok(G.trophies.size() == G.BOSSES.size(), "every boss gives a trophy")
+	ok(G.share_mult() > (1.0 + 0.05 * G.shares) * 1.2, "trophies boost money")
 	# leaving the lair puts the boss back to sleep with full health
 	G.bosses_done.erase(1)
 	var l1: Dictionary = w.lairs[1]
@@ -482,7 +493,8 @@ func test_bosses_pets() -> void:
 	G.bosses_done.append(1)
 	# pet eggs and pet levels
 	G.money = 1e12
-	G.ui.open_building("supply")
+	G.ui.open_building("pets")
+	ok(G.ui.menu != null and G.ui.rows_cache.size() > 10, "Pet Shop opens")
 	var n := G.pets.size()
 	for i in G.ui.rows_cache.size():
 		if str(G.ui.rows_cache[i].get("t", "")) == "Mystery Egg":
@@ -494,7 +506,23 @@ func test_bosses_pets() -> void:
 	var sell0 := G.bonus("sell") + G.bonus("fuel_eff") + G.bonus("drill_speed") + G.bonus("light")
 	for k in 4:
 		G.hatch_egg()
-	ok(G.egg_pool().is_empty() and G.pets.size() == 8, "all 8 pets collected")
+	ok(G.egg_pool().is_empty() and G.pets.size() == 12, "egg + boss pets collected (%d)" % G.pets.size())
+	G.ui.open_building("pets")
+	for i in G.ui.rows_cache.size():
+		var row: Dictionary = G.ui.rows_cache[i]
+		if row.get("ok", false) and (str(row.get("t", "")).contains(" the ") or str(row.get("t", "")).begins_with("   ")):
+			G.ui._activate(i)
+			G.ui.popups.clear()
+	G.ui.close_all()
+	ok(G.pets.size() == 16, "Pet Shop pets bought (%d)" % G.pets.size())
+	ok(G.hats.size() == G.HATS.size() and G.pet_hat >= 0, "hats bought and worn")
+	ok(G.cargo_cap() > 10 + 6 * (G.lv("cargo") - 1), "Inky adds cargo space")
+	var spd := G.speed()
+	G.upgrade_pet(9)
+	ok(G.speed() > spd, "Zippy makes you faster")
+	G.hp = 1.0
+	sim(1.0)
+	ok(G.hp > 1.0, "Shelly repairs your hull")
 	G.ui.open("Pets", G.ui._pet_rows)
 	for i in G.ui.rows_cache.size():
 		if str(G.ui.rows_cache[i].get("t", "")).begins_with("   Level up"):
@@ -506,7 +534,7 @@ func test_bosses_pets() -> void:
 		G.upgrade_pet(3)
 	ok(G.pet_level(3) == G.PET_MAX, "pets stop at max level")
 	G.check_achievements()
-	ok(G.has_ach("pet8") and G.has_ach("petmax"), "pet achievements")
+	ok(G.has_ach("pet8") and G.has_ach("pet16") and G.has_ach("petmax") and G.has_ach("hat1"), "pet achievements")
 	G.pet_active = 2
 	pl.teleport(Vector2(x * 16 + 8, (y + 1) * 16 - 6.51))
 	pl.critters.clear()
@@ -522,6 +550,10 @@ func test_pet_save() -> void:
 	var pets: Dictionary = G.pets.duplicate()
 	var bosses: Array = G.bosses_done.duplicate()
 	var act := G.pet_active
+	var hats: Array = G.hats.duplicate()
+	var troph: Array = G.trophies.duplicate()
+	G.hats = []
+	G.trophies = []
 	G.pets = {}
 	G.bosses_done = []
 	G.pet_active = -1
@@ -529,6 +561,7 @@ func test_pet_save() -> void:
 	await frames(2)
 	G.ui.popups.clear()
 	ok(G.pets == pets and G.bosses_done == bosses and G.pet_active == act, "pets and beaten bosses are saved")
+	ok(G.hats == hats and G.trophies == troph, "hats and trophies are saved")
 	ok(G.lv("torpedo") >= 1, "torpedo level loads")
 
 
@@ -586,7 +619,8 @@ func test_prestige() -> void:
 	ok(G.seed_num != old_seed, "new world")
 	ok(G.rigs.is_empty() and G.lv("drill") <= 2, "run reset")
 	ok(G.artifacts.size() == arts, "artifacts kept")
-	ok(G.pets.size() == 8, "pets kept after selling")
+	ok(G.pets.size() == 16 and G.hats.size() == G.HATS.size(), "pets and hats kept after selling")
+	ok(G.trophies.size() == G.BOSSES.size(), "trophies kept after selling")
 	ok(G.bosses_done.is_empty(), "bosses come back in the new company")
 	ok(G.money >= 1500.0, "seed money perk")
 	ok(G.world.artifacts.size() == 12 - G.artifacts.size(), "found artifacts aren't placed again")
