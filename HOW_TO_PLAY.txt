@@ -1,0 +1,42 @@
+DEEP SEA DRILL CO.
+==================
+
+You just bought a tiny drilling company in the middle of the ocean.
+Dive down, drill into the seabed, and dig all the way to the heart of the world.
+Build RIGS: they earn money forever - even while the game is closed!
+
+WINDOWS: double-click DeepSeaDrill.exe
+  If Windows says "Windows protected your PC", click "More info" then
+  "Run anyway". (The game isn't signed, that's all.)
+
+MAC: unzip, then RIGHT-CLICK Deep Sea Drill Co. > Open the first time (it isn't
+  signed by Apple). Mac doesn't auto-update: download new versions from GitHub.
+
+PHONE / TABLET / CHROMEBOOK: play in a browser at
+  https://preston123451.github.io/DeepSeaDrill/
+  (touch controls on phones; Share > Add to Home Screen to play offline)
+
+LINUX: run ./install.sh to install it (adds it to your app menu, no password
+  needed). Or just run ./DeepSeaDrill.x86_64 without installing.
+
+The game updates itself on Windows and Linux when a new version comes out.
+Your save is backed up first.
+
+CONTROLS
+  Arrows / WASD ...... drive.  Up or Space = fly (uses fuel)
+  Push into rock ..... drill (down, left, right; hold Up on a ceiling to drill up)
+  E / Enter .......... use shops, outposts, rigs, rescue miners
+  R .................. build a rig (needs a Rig Kit)
+  1-5 ................ Dynamite, Repair Kit, Fuel Can, Recall Beacon, Sonic Pulse
+  M .................. map          Esc / Tab ... menu         F11 ... fullscreen
+  Controllers work too. Mouse works in all menus.
+
+TIPS
+  - Sell ore at the Ore Exchange, upgrade at the Garage.
+  - Each Drill level opens a deeper layer. The deeper, the richer.
+  - Deeper rigs earn WAY more. Visit a rig and press E for a 2x boost.
+  - Watch the fuel gauge! Fuel Cans save you if you run dry.
+  - Find 12 artifacts (permanent bonuses), 8 stranded miners and 4 outposts.
+  - ORE RUSH: sometimes one ore sells for double for a little while.
+  - Sell the company in the Boardroom for shares: +5% money each, forever.
+  - Come back every day for a daily bonus.
